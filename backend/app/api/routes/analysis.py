@@ -10,15 +10,15 @@ router = APIRouter()
 @router.post(
     "/analyze",
     response_model=AnalysisResponse,
-    summary="Create a demonstration project brief",
+    summary="Extract project requirement candidates",
     description=(
-        "Accepts the original client text and selected domain, then returns a clearly "
-        "identified, deterministic demonstration response. This phase does not call an LLM "
-        "or analyze the submitted text."
+        "Uses the configured Gemini provider when available and safely falls back to local "
+        "deterministic extraction. Execution mode is returned on every response. Demo mode "
+        "returns clearly labeled pre-authored data."
     ),
     responses={
         422: {"description": "The request body is invalid."},
-        500: {"description": "The demonstration service returned an invalid or failed response."},
+        500: {"description": "The service returned an invalid response."},
     },
 )
 def post_analysis(payload: AnalysisRequest) -> AnalysisResponse:

@@ -16,7 +16,7 @@ app = FastAPI(
     title=settings.application_name,
     version=settings.version,
     debug=settings.debug,
-    description="Versioned API contract for BriefReady Intelligence. Analysis is currently demonstration-only.",
+    description="Versioned API with Gemini extraction, deterministic local fallback, and labeled demo mode.",
 )
 app.add_middleware(
     CORSMiddleware,

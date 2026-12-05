@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
@@ -20,6 +20,22 @@ def _read_api_prefix() -> str:
     return f"/{prefix.lstrip('/')}".rstrip("/") or "/api/v1"
 
 
+def _read_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(value, maximum))
+
+
+def _read_float(name: str, default: float, minimum: float, maximum: float) -> float:
+    try:
+        value = float(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(value, maximum))
+
+
 @dataclass(frozen=True)
 class Settings:
     """Environment-backed settings for local development and the MVP API."""
@@ -31,6 +47,17 @@ class Settings:
     frontend_url: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
     frontend_url_alias: str = os.getenv("FRONTEND_URL_ALIAS", "http://127.0.0.1:5173")
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
+    analysis_mode: str = os.getenv("ANALYSIS_MODE", "auto").strip().lower()
+    llm_enabled: bool = _read_bool("LLM_ENABLED", True)
+    llm_provider: str = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""), repr=False)
+    gemini_model: str = os.getenv("GEMINI_MODEL", "").strip()
+    llm_fallback_to_mock: bool = _read_bool("LLM_FALLBACK_TO_MOCK", True)
+    llm_timeout_seconds: float = _read_float("LLM_TIMEOUT_SECONDS", 20, 0.1, 120)
+    llm_max_retries: int = _read_int("LLM_MAX_RETRIES", 1, 0, 2)
+    llm_max_backoff_seconds: float = _read_float("LLM_MAX_BACKOFF_SECONDS", 8, 0, 30)
+    llm_max_input_chars: int = _read_int("LLM_MAX_INPUT_CHARS", 12_000, 1, 20_000)
+    llm_max_output_tokens: int = _read_int("LLM_MAX_OUTPUT_TOKENS", 3_072, 64, 8_192)
 
     @property
     def frontend_allowed_origins(self) -> list[str]:

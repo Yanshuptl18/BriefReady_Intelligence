@@ -8,7 +8,7 @@ Tagline: **Clarity before commitment. Evidence before assumptions.**
 
 - Frontend: React, Vite, Tailwind CSS
 - Backend: Python, FastAPI, Pydantic
-- Future AI: provider adapter to be added in a later phase
+- AI: optional Gemini structured extraction with deterministic local fallback
 
 ## Project structure
 
@@ -57,7 +57,7 @@ National_Hackthon/
 
 ## Configure the environment
 
-Copy `.env.example` to `.env` if you want to customize local settings. Keep `.env` private; it is excluded from Git. No AI provider is configured in this phase. The Vite development server proxies `/api` to `http://127.0.0.1:8000` by default; set `BACKEND_URL` before starting Vite to use another backend URL.
+Copy `.env.example` to `backend/.env` to customize backend settings. Keep that file private; environment files are excluded from Git. The application runs without an API key: `ANALYSIS_MODE=auto` uses Gemini only when both a key and a model ID are configured, and otherwise uses local deterministic extraction. Set `ANALYSIS_MODE=fallback` to avoid external calls or `ANALYSIS_MODE=demo` for the pre-authored clothing-store example. The Vite development server proxies `/api` to `http://127.0.0.1:8000` by default; set `BACKEND_URL` before starting Vite to use another backend URL.
 
 ## Install dependencies
 
@@ -101,7 +101,15 @@ FastAPI docs are available at `http://127.0.0.1:8000/docs` and OpenAPI JSON at `
 
 `GET http://127.0.0.1:8000/api/v1/health` returns the versioned health response. The legacy `GET /api/health` remains available for the current frontend.
 
-`POST http://127.0.0.1:8000/api/v1/analyze` accepts JSON with `original_text` (1 to 20,000 characters, not whitespace-only) and `domain` (`web_development`, `mobile_applications`, or `ai_data_science`). It returns a typed analysis contract with requirements, clarification questions, deliverables, and a ten-field project brief. This endpoint is deterministic demonstration data about a clothing store for every input; it does not analyze or transmit the submitted text to an LLM. See [backend/API_CONTRACT.md](backend/API_CONTRACT.md) for the complete contract.
+`POST http://127.0.0.1:8000/api/v1/analyze` accepts JSON with `original_text` (1 to 20,000 characters, not whitespace-only) and `domain` (`web_development`, `mobile_applications`, or `ai_data_science`). It returns requirements, deliverables, and the existing project-brief response fields, plus `execution_mode` (`ai`, `fallback`, or `demo`) and a warning when fallback or demo is used. Clarification questions and final brief generation remain future work. See [backend/API_CONTRACT.md](backend/API_CONTRACT.md) for the full contract and failure behavior.
+
+## Gemini setup
+
+1. Follow the [Gemini API key guide](https://ai.google.dev/gemini-api/docs/api-key) to create a key in Google AI Studio, then put it only in `backend/.env` as `GEMINI_API_KEY=...`.
+2. List model IDs available to that key: `python backend/scripts/list_gemini_models.py`. The script prints only IDs that support text generation and does not make a generation call.
+3. Set `GEMINI_MODEL` to one of the listed IDs, then use `ANALYSIS_MODE=auto` (or `ai`) and `LLM_ENABLED=true`.
+
+The backend makes one structured JSON generation attempt per analysis, with at most one bounded retry by default for transient failures. It also uses a 12,000-character default AI input cap, bounded output tokens, a 20-second timeout, jittered backoff, and bounded `Retry-After` handling. If Gemini is missing, rate-limited, unavailable, slow, or returns invalid output, the local rule-based fallback returns the same response schema. Fallback can miss context and is not as semantically accurate as LLM extraction; the API labels that mode and asks reviewers to check the candidates. Use `ANALYSIS_MODE=fallback` to run without a key. Tests use mocked providers and need no account or network.
 
 ## Legacy health endpoint
 

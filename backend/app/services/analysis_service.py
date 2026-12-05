@@ -1,12 +1,28 @@
-"""Deterministic Phase 3 response; real extraction belongs to Phase 4."""
+"""Analysis orchestration and the clearly labeled static demonstration response."""
+
+import logging
+from time import perf_counter
+from uuid import uuid4
 
 from app.schemas.brief import ProjectBrief
 from app.schemas.common import Domain
 from app.schemas.deliverable import Deliverable
 from app.schemas.question import ClarificationQuestion, QuestionPriority
 from app.schemas.request import AnalysisRequest
-from app.schemas.requirement import Requirement, RequirementStatus, VerificationOutcome
+from app.schemas.requirement import (
+    Requirement,
+    RequirementCategory,
+    RequirementStatus,
+    VerificationOutcome,
+)
 from app.schemas.response import AnalysisResponse
+from app.schemas.execution import ExecutionMode
+from app.core.config import settings
+from app.providers.base import ProviderFailure
+from app.providers.gemini_provider import GeminiTextGenerator
+from app.services.extraction_service import extract_with_provider, local_fallback_extract
+
+logger = logging.getLogger(__name__)
 
 DEMO_SUMMARY = (
     "Pre-authored demonstration only. This clothing-store sample is not generated from the "
@@ -14,13 +30,15 @@ DEMO_SUMMARY = (
 )
 
 
-def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
+def demo_analysis_response(request: AnalysisRequest) -> AnalysisResponse:
     """Return static sample data without sending text to an external provider."""
     return AnalysisResponse(
         success=True,
         analysis_id="demo",
         domain=request.domain,
         demo_mode=True,
+        execution_mode=ExecutionMode.DEMO,
+        mode_warning="Pre-authored demonstration data; this result is not based on the submitted message.",
         requirements=[
             Requirement(
                 id="clothing-website",
@@ -100,4 +118,202 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
             open_questions="Which payment provider should be used?\nWhat launch date should the project plan around?",
         ),
         summary=DEMO_SUMMARY,
+    )
+
+
+def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
+    analysis_id = str(uuid4())
+    started = perf_counter()
+    configured_mode = settings.analysis_mode
+
+    if configured_mode == "demo":
+        response = demo_analysis_response(request)
+        _log_analysis("demo", "none", "none", "demo", started, "success")
+        return response
+
+    failure_category: str | None = None
+    ai_requested = configured_mode in {"auto", "ai"}
+    use_ai = ai_requested and settings.llm_enabled
+    if use_ai and settings.llm_provider == "gemini" and settings.gemini_api_key and settings.gemini_model:
+        if len(request.original_text) <= settings.llm_max_input_chars:
+            try:
+                generator = GeminiTextGenerator(
+                    api_key=settings.gemini_api_key,
+                    model_id=settings.gemini_model,
+                    timeout_seconds=settings.llm_timeout_seconds,
+                    max_retries=settings.llm_max_retries,
+                    max_backoff_seconds=settings.llm_max_backoff_seconds,
+                )
+                extracted = extract_with_provider(
+                    request,
+                    generator,
+                    max_input_chars=settings.llm_max_input_chars,
+                    max_output_tokens=settings.llm_max_output_tokens,
+                )
+                response = _response_from_extraction(
+                    request, extracted, analysis_id, ExecutionMode.AI, None
+                )
+                _log_analysis(analysis_id, "gemini", settings.gemini_model, "ai", started, "success")
+                return response
+            except ProviderFailure as exc:
+                failure_category = exc.category
+            except ValueError:
+                failure_category = "invalid_model_output"
+            except Exception:
+                # Provider libraries can raise implementation-specific errors. Do not
+                # serialize exception text: it could contain request or credential data.
+                failure_category = "provider_error"
+        else:
+            failure_category = "input_too_large_for_ai"
+    elif use_ai:
+        failure_category = "provider_not_configured"
+    elif ai_requested:
+        failure_category = "ai_disabled"
+    else:
+        failure_category = "local_mode_configured"
+
+    if settings.llm_fallback_to_mock:
+        try:
+            extracted = local_fallback_extract(request)
+            warning = _fallback_warning(failure_category)
+            response = _response_from_extraction(
+                request, extracted, analysis_id, ExecutionMode.FALLBACK, warning
+            )
+            provider_name = settings.llm_provider if use_ai else "none"
+            _log_analysis(
+                analysis_id, provider_name, settings.gemini_model or "none", "fallback", started,
+                failure_category or "fallback",
+            )
+            return response
+        except Exception:
+            logger.error("local_fallback_failed analysis_id=%s", analysis_id)
+
+    response = demo_analysis_response(request)
+    response.analysis_id = analysis_id
+    response.mode_warning = "Local extraction was unavailable; pre-authored demo data was returned."
+    _log_analysis(
+        analysis_id, "none", "none", "demo", started, failure_category or "fallback_unavailable"
+    )
+    return response
+
+
+def _response_from_extraction(request, extracted, analysis_id, mode, warning):
+    categorized_facts = [
+        (RequirementCategory.PROJECT_OBJECTIVE, extracted.objective),
+        *((RequirementCategory.USER_ROLE, fact) for fact in extracted.user_roles),
+        *((RequirementCategory.INTEGRATION, fact) for fact in extracted.integrations),
+        *((RequirementCategory.CONSTRAINT, fact) for fact in extracted.technical_constraints),
+        *((RequirementCategory.PLATFORM, fact) for fact in extracted.platform_requirements),
+        *((RequirementCategory.TIMELINE, fact) for fact in extracted.timeline),
+        *((RequirementCategory.BUDGET, fact) for fact in extracted.budget),
+        *((RequirementCategory.DELIVERABLE, fact) for fact in extracted.deliverables),
+        *((RequirementCategory.DEPENDENCY_ASSUMPTION, fact) for fact in extracted.dependencies_assumptions),
+        *((RequirementCategory.UNCLEAR, fact) for fact in extracted.unclear_statements),
+    ]
+    candidate_rows = [
+        (item.title, item.details, item.kind, item.status, item.evidence_quote)
+        for item in extracted.requirements
+    ]
+    known_pairs = {
+        (item.evidence_quote, RequirementCategory(item.kind)) for item in extracted.requirements
+    }
+    for category, fact in categorized_facts:
+        if fact.evidence_quote and (fact.evidence_quote, category) not in known_pairs:
+            candidate_rows.append(
+                (f"{category.value.replace('_', ' ').title()}: {fact.value[:110]}", fact.value,
+                 category, RequirementStatus.UNCLEAR if category is RequirementCategory.UNCLEAR
+                 else RequirementStatus.CONFIRMED, fact.evidence_quote)
+            )
+            known_pairs.add((fact.evidence_quote, category))
+
+    requirements = [
+        Requirement(
+            id=f"requirement-{index}",
+            title=title[:160],
+            description=details,
+            category=category if isinstance(category, RequirementCategory) else RequirementCategory(category),
+            status=status,
+            evidence_quote=quote,
+            verification_outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+            verification_explanation=(
+                "Preliminary extraction only. Independent evidence verification is not part of Phase 4."
+            ),
+        )
+        for index, (title, details, category, status, quote) in enumerate(candidate_rows, start=1)
+    ]
+    requirements.extend(
+        Requirement(
+            id=f"missing-{index}",
+            title=f"Missing information: {item}",
+            description=f"{item} was not identified in the submitted message.",
+            category=RequirementCategory.MISSING_INFORMATION,
+            status=RequirementStatus.MISSING,
+            evidence_quote=None,
+            verification_outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+            verification_explanation="A local or model extraction label; not independently verified.",
+        )
+        for index, item in enumerate(extracted.missing_information, start=1)
+    )
+    requirements = requirements[:40]
+    deliverables = [
+        Deliverable(id=f"deliverable-{index}", title=fact.value, description=fact.evidence_quote)
+        for index, fact in enumerate(extracted.deliverables, start=1)
+        if fact.value
+    ]
+    summary = (
+        "AI-assisted candidate extraction completed. Results are preliminary and have not "
+        "received independent semantic evidence verification."
+        if mode is ExecutionMode.AI
+        else "Local deterministic fallback extraction completed. It can miss context and may be less "
+             "semantically accurate than LLM extraction; review and edit the candidates."
+    )
+    if extracted.objective.value:
+        summary = f"{summary} Objective: {extracted.objective.value[:350]}"
+    return AnalysisResponse(
+        success=True,
+        analysis_id=analysis_id,
+        domain=request.domain,
+        demo_mode=False,
+        execution_mode=mode,
+        mode_warning=warning,
+        requirements=requirements,
+        clarification_questions=[],
+        deliverables=deliverables,
+        project_brief=ProjectBrief(),
+        summary=summary,
+    )
+
+
+def _fallback_warning(category: str | None) -> str:
+    reason = {
+        "rate_limited": "Gemini rate limits were reached",
+        "timeout": "Gemini did not respond before the configured timeout",
+        "unavailable": "Gemini was temporarily unavailable",
+        "invalid_response": "Gemini returned a response that could not be validated",
+        "invalid_model_output": "Gemini output did not match the required schema or source evidence",
+        "configuration": "Gemini configuration was rejected",
+        "provider_not_configured": "Gemini credentials or a verified model ID are not configured",
+        "ai_disabled": "Gemini extraction is disabled",
+        "input_too_large_for_ai": "The message is above the configured AI input limit",
+        "local_mode_configured": "Local fallback mode is configured",
+        "provider_error": "Gemini could not complete the request",
+        "unavailable": "Gemini was temporarily unavailable",
+    }.get(category or "provider_error", "Gemini could not complete the request")
+    return (
+        f"{reason}; local fallback was used. Fallback can miss context and is not as semantically "
+        "accurate as an LLM. Review and edit the extracted candidates."
+    )
+
+
+def _log_analysis(
+    analysis_id: str, provider: str, model: str, mode: str, started: float, outcome: str
+) -> None:
+    logger.info(
+        "analysis_completed analysis_id=%s provider=%s model=%s mode=%s duration_ms=%d outcome=%s",
+        analysis_id,
+        provider,
+        model,
+        mode,
+        round((perf_counter() - started) * 1000),
+        outcome,
     )

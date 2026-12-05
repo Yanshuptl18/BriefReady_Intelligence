@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.schemas.request import AnalysisRequest
-from app.services.analysis_service import analyze_request
+from app.services.analysis_service import demo_analysis_response
 
 client = TestClient(app)
 VALID_BODY = {
@@ -13,7 +13,7 @@ VALID_BODY = {
 }
 
 
-def test_valid_analysis_returns_complete_demo_contract() -> None:
+def test_valid_analysis_returns_complete_fallback_contract() -> None:
     response = client.post("/api/v1/analyze", json=VALID_BODY)
 
     assert response.status_code == 200
@@ -23,6 +23,8 @@ def test_valid_analysis_returns_complete_demo_contract() -> None:
         "analysis_id",
         "domain",
         "demo_mode",
+        "execution_mode",
+        "mode_warning",
         "requirements",
         "clarification_questions",
         "deliverables",
@@ -30,10 +32,12 @@ def test_valid_analysis_returns_complete_demo_contract() -> None:
         "summary",
     } <= body.keys()
     assert body["success"] is True
-    assert body["analysis_id"] == "demo"
+    assert body["analysis_id"] != "demo"
     assert body["domain"] == "web_development"
-    assert body["demo_mode"] is True
-    assert "not generated from the submitted text" in body["summary"]
+    assert body["demo_mode"] is False
+    assert body["execution_mode"] == "fallback"
+    assert "Local deterministic fallback" in body["summary"]
+    assert body["mode_warning"]
     assert set(body["project_brief"]) == {
         "project_overview",
         "objectives",
@@ -48,7 +52,7 @@ def test_valid_analysis_returns_complete_demo_contract() -> None:
     }
 
 
-def test_demo_response_uses_only_allowed_requirement_and_question_values() -> None:
+def test_fallback_response_uses_only_allowed_requirement_and_question_values() -> None:
     body = client.post("/api/v1/analyze", json=VALID_BODY).json()
     allowed_statuses = {"confirmed", "unclear", "missing"}
     allowed_outcomes = {
@@ -102,7 +106,7 @@ def test_demo_service_does_not_open_network_connections(monkeypatch) -> None:
 
     monkeypatch.setattr(socket.socket, "connect", reject_connection)
 
-    response = analyze_request(AnalysisRequest(**VALID_BODY))
+    response = demo_analysis_response(AnalysisRequest(**VALID_BODY))
 
     assert response.demo_mode is True
 

@@ -18,10 +18,27 @@ class VerificationOutcome(str, Enum):
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
 
 
+class RequirementCategory(str, Enum):
+    FUNCTIONAL = "functional"
+    NON_FUNCTIONAL = "non_functional"
+    INTEGRATION = "integration"
+    CONSTRAINT = "constraint"
+    PLATFORM = "platform"
+    PROJECT_OBJECTIVE = "project_objective"
+    USER_ROLE = "user_role"
+    UNCLEAR = "unclear"
+    TIMELINE = "timeline"
+    BUDGET = "budget"
+    DELIVERABLE = "deliverable"
+    DEPENDENCY_ASSUMPTION = "dependency_assumption"
+    MISSING_INFORMATION = "missing_information"
+
+
 class Requirement(APIModel):
     id: str = Field(description="Stable identifier for this requirement in the response.")
     title: str
     description: str
+    category: RequirementCategory | None = None
     status: RequirementStatus
     evidence_quote: str | None = Field(
         default=None,
