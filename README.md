@@ -18,8 +18,8 @@ National_Hackthon/
 │   ├── app/
 │   │   ├── api/routes/       # HTTP endpoints
 │   │   ├── core/             # Environment-backed settings
-│   │   ├── schemas/          # Future request/response models
-│   │   ├── services/         # Future business logic and AI adapter
+│   │   ├── schemas/          # Pydantic v2 request/response models
+│   │   ├── services/         # Deterministic demo service; future AI adapter
 │   │   └── main.py           # FastAPI app and CORS
 │   ├── tests/
 │   └── requirements.txt
@@ -89,24 +89,33 @@ Set-Location frontend
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal (normally `http://127.0.0.1:5173`). The header checks backend health, but the analysis workflow stays in demo mode and does not send the request text to FastAPI.
+Open the Vite URL shown in the terminal (normally `http://127.0.0.1:5173`). The Phase 2 frontend remains in demo mode and does not send request text to FastAPI. The backend's separate versioned analysis endpoint is documented below.
 
 ## Frontend demo mode
 
 Load the clearly identified synthetic clothing-store example or enter any request and select a domain. The result screen always uses the separately bundled example output, regardless of the text or domain selected, and states this before the results. Filters, checklist progress, editing, and clipboard copy work in the browser. These results are not AI-generated, and checklist or brief edits are not saved permanently. PDF export is planned for a later phase.
 
-## Health endpoint
+## Backend API
 
-`GET http://127.0.0.1:8000/api/health` returns:
+FastAPI docs are available at `http://127.0.0.1:8000/docs` and OpenAPI JSON at `/openapi.json`.
+
+`GET http://127.0.0.1:8000/api/v1/health` returns the versioned health response. The legacy `GET /api/health` remains available for the current frontend.
+
+`POST http://127.0.0.1:8000/api/v1/analyze` accepts JSON with `original_text` (1 to 20,000 characters, not whitespace-only) and `domain` (`web_development`, `mobile_applications`, or `ai_data_science`). It returns a typed analysis contract with requirements, clarification questions, deliverables, and a ten-field project brief. This endpoint is deterministic demonstration data about a clothing store for every input; it does not analyze or transmit the submitted text to an LLM. See [backend/API_CONTRACT.md](backend/API_CONTRACT.md) for the complete contract.
+
+## Legacy health endpoint
+
+`GET http://127.0.0.1:8000/api/health` returns the same typed health fields as the versioned endpoint. Its current response is:
 
 ```json
 {
   "status": "healthy",
-  "application": "BriefReady Intelligence"
+  "application": "BriefReady Intelligence",
+  "version": "0.1.0"
 }
 ```
 
-The frontend calls the same endpoint through Vite's `/api` proxy. FastAPI also allows direct browser requests from `http://localhost:5173` and `http://127.0.0.1:5173`.
+The frontend calls the legacy endpoint through Vite's `/api` proxy. FastAPI also allows direct browser requests from `http://localhost:5173` and `http://127.0.0.1:5173`.
 
 ## Verify
 

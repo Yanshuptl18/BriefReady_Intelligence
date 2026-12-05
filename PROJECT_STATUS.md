@@ -2,57 +2,41 @@
 
 ## Current phase
 
-Phase 2 — Complete frontend interface. Frontend implementation is complete; real analysis integration remains future work.
+Phase 3 — FastAPI backend foundation and typed analysis API contract complete. The Phase 2 frontend remains on its existing demo workflow.
 
 ## Completed
 
-- Built a responsive single-page experience with navigation, hero, request workspace, how-it-works section, and footer.
-- Added request entry, 4,000-character counter, domain selector, synthetic example loader, empty-input validation, clear/reset, loading state, and repeat-submit protection.
-- Added a separate `demoData.js` sample dataset. Results are clearly labeled as demo data and explicitly state that the user's request and selected domain are not analyzed.
-- Added requirement overview, status filters, exact sample evidence, separate requirement status and verification outcome badges, and explanatory text.
-- Added prioritized clarification questions and a checklist with interactive, in-page progress.
-- Added all ten editable brief fields, save/cancel, reset to original preview, copy-to-clipboard success/error feedback, and start-new-analysis reset.
-- Added responsive mobile navigation, keyboard focus styles, and reduced-motion support.
-- No dependencies were added. Backend files were not modified.
+- Added environment-backed API settings for application name/version, debug mode, API prefix, CORS origins, and log level.
+- Added Pydantic v2 request/response schemas for supported domains, requirements, verification outcomes, clarification questions, deliverables, and all ten project-brief fields.
+- Added versioned `GET /api/v1/health` and `POST /api/v1/analyze` endpoints, plus root status and a hidden legacy `/api/health` route for the current frontend.
+- Added a deterministic, pre-authored clothing-store analysis response. It is explicitly labeled as demo data and does not call an LLM or external provider.
+- Added sanitized request validation, invalid-response, and unexpected-error responses. Client text is not echoed in validation errors.
+- Added API contract documentation at `backend/API_CONTRACT.md`, updated environment examples, and expanded README setup/API notes.
+- Kept frontend source and proposal PDF/TeX files unchanged for this phase.
 
 ## Verification
 
-- `npm run build` passed after implementation.
-- `npm run dev` started successfully.
-- Browser checks passed for navigation, sample loading, domain selection, empty-input validation, demo analysis, filters, checklist progress, brief edits/cancel/save/reset, clipboard copy, and start-new-analysis reset.
-- The responsive layout was checked at 390px and 1280px; no horizontal overflow was found at the tested 390px viewport. Browser console returned no warnings or errors.
-- No automated frontend test runner is configured; the interaction checks above were manual browser checks.
+- Backend tests cover health/root/docs, request and schema validation, domain and enum values, deterministic demo behavior, no outbound connection, and sanitized service failures.
+- `python -m pytest backend/tests -q`: 21 passed. The environment emitted two dependency deprecation warnings (OpenTelemetry logging API and Starlette's `httpx` TestClient integration).
+- Existing frontend build and interaction work are documented in the Phase 2 record below; this phase does not modify frontend behavior.
 
 ## Dependencies
 
-- No dependencies added or changed for Phase 2. The existing React, Vite, and Tailwind setup is reused.
+- No new packages were required. The existing FastAPI, Pydantic v2, pytest, and HTTPX dependencies are used.
 
 ## Known limitations
 
-- Results always use the bundled Web Development clothing-store sample, even when users enter different request text or choose another domain. The page labels this behavior and does not present it as AI analysis.
-- Request, checklist, and brief edits remain in frontend state and are not persisted.
-- Copying requires browser Clipboard API access; an error message is shown if access is unavailable.
-- PDF export is not implemented in this phase.
+- The demo analysis always returns pre-authored clothing-store content, irrespective of the submitted text or selected domain. `domain` echoes the selected value, but the content is not generated from that domain.
+- Demo evidence and verification labels are illustrative and not validated against the submitted request.
+- The Phase 2 frontend does not yet submit analysis requests to this API.
+- Persistence, authentication, real LLM integration, extraction, evidence verification, and PDF export remain future work.
 
-## Architectural decisions
+## Phase 2 frontend record
 
-- Keep the frontend state in React hooks; no state-management library was added.
-- Keep demonstration data separate from UI components and preserve distinct `status` and `verificationOutcome` fields.
-- Keep the existing health check separate from the demo analysis flow. The frontend does not send request content to the backend.
-- Keep demo results labeled so they cannot be mistaken for real model output.
-
-## Commands used
-
-- Install existing frontend dependencies: `npm install` from `frontend/` (already installed in Phase 1; no Phase 2 package changes).
-- Start frontend: `npm run dev` from `frontend/`.
-- Build frontend: `npm run build` from `frontend/`.
-
-## Intentionally postponed
-
-- FastAPI request/response schemas and real analysis endpoint.
-- LLM provider integration, requirement extraction, and backend evidence verification.
-- Persistent storage and PDF export.
+- Built a responsive single-page experience with navigation, request workspace, demonstration data, result filters, checklist, editable brief, clipboard copy, and reset behavior.
+- `npm run build` passed after the frontend implementation; manual browser checks covered the main interactions and responsive layouts at 390px and 1280px.
+- Frontend demo results remain separate from backend demo responses.
 
 ## Next recommended phase
 
-Phase 3 — Define the FastAPI analysis request/response contract and provider-independent service boundary, then connect the frontend to a real analysis response. Preserve the demo label until real provider results and evidence validation are implemented.
+Phase 4 — Connect the frontend to the typed API behind an explicit demo/real-analysis boundary, then add provider-independent extraction and evidence-verification services before configuring any LLM provider.
