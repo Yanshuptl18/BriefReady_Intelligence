@@ -2,46 +2,57 @@
 
 ## Current phase
 
-Phase 1 — Repository audit and project foundation.
+Phase 2 — Complete frontend interface. Frontend implementation is complete; real analysis integration remains future work.
 
 ## Completed
 
-- Audited the workspace and reviewed the Round 1 proposal PDF and LaTeX source.
-- Confirmed that the workspace previously contained only the proposal files, with no application code or Git repository metadata.
-- Added a React + Vite + Tailwind frontend shell with a responsive placeholder home page and a frontend health-check service.
-- Added a modular FastAPI backend with local CORS settings and `GET /api/health`.
-- Added environment placeholders, secret exclusions, setup documentation, and health endpoint checks.
-- Kept AI extraction inactive; the frontend states that analysis is not yet connected.
-- Installed the frontend and backend dependencies; `npm run build` passed, both backend tests passed, `/api/health` returned the expected JSON, and the browser displayed “Backend connected.”
+- Built a responsive single-page experience with navigation, hero, request workspace, how-it-works section, and footer.
+- Added request entry, 4,000-character counter, domain selector, synthetic example loader, empty-input validation, clear/reset, loading state, and repeat-submit protection.
+- Added a separate `demoData.js` sample dataset. Results are clearly labeled as demo data and explicitly state that the user's request and selected domain are not analyzed.
+- Added requirement overview, status filters, exact sample evidence, separate requirement status and verification outcome badges, and explanatory text.
+- Added prioritized clarification questions and a checklist with interactive, in-page progress.
+- Added all ten editable brief fields, save/cancel, reset to original preview, copy-to-clipboard success/error feedback, and start-new-analysis reset.
+- Added responsive mobile navigation, keyboard focus styles, and reduced-motion support.
+- No dependencies were added. Backend files were not modified.
 
-## Pending
+## Verification
 
-- Connect a real provider through the planned provider-independent adapter.
-- Add requirement, evidence-validation, question-planning, checklist, and brief workflows in later phases.
-- Implement editing, clipboard copy, and PDF export in later phases.
+- `npm run build` passed after implementation.
+- `npm run dev` started successfully.
+- Browser checks passed for navigation, sample loading, domain selection, empty-input validation, demo analysis, filters, checklist progress, brief edits/cancel/save/reset, clipboard copy, and start-new-analysis reset.
+- The responsive layout was checked at 390px and 1280px; no horizontal overflow was found at the tested 390px viewport. Browser console returned no warnings or errors.
+- No automated frontend test runner is configured; the interaction checks above were manual browser checks.
 
-## Known issues
+## Dependencies
 
-- The request input is intentionally disabled until analysis is implemented.
-- Installing npm packages requires access to the npm registry.
-- This workspace is not currently a Git repository.
-- The backend test run reports upstream deprecation warnings from the installed FastAPI/Starlette/httpx combination; both health tests pass.
+- No dependencies added or changed for Phase 2. The existing React, Vite, and Tailwind setup is reused.
+
+## Known limitations
+
+- Results always use the bundled Web Development clothing-store sample, even when users enter different request text or choose another domain. The page labels this behavior and does not present it as AI analysis.
+- Request, checklist, and brief edits remain in frontend state and are not persisted.
+- Copying requires browser Clipboard API access; an error message is shown if access is unavailable.
+- PDF export is not implemented in this phase.
 
 ## Architectural decisions
 
-- Use the proposal's React, Vite, Tailwind CSS, Python, FastAPI, and Pydantic stack.
-- Keep a single modular backend, with separate route, settings, schema, and service locations.
-- Do not add a database or AI simulation in Phase 1.
-- Use a Vite `/api` proxy for local frontend-to-backend health communication and configure FastAPI CORS for local development.
-- Keep unresolved facts explicit and preserve human review in later workflows.
+- Keep the frontend state in React hooks; no state-management library was added.
+- Keep demonstration data separate from UI components and preserve distinct `status` and `verificationOutcome` fields.
+- Keep the existing health check separate from the demo analysis flow. The frontend does not send request content to the backend.
+- Keep demo results labeled so they cannot be mistaken for real model output.
 
-## Run commands
+## Commands used
 
-- Backend: `.\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000` from the repository root.
-- Frontend: `npm run dev` from `frontend/`.
-- Frontend build: `npm run build` from `frontend/`.
-- Backend checks: `.\backend\.venv\Scripts\python.exe -m pytest backend\tests -q` from the repository root.
+- Install existing frontend dependencies: `npm install` from `frontend/` (already installed in Phase 1; no Phase 2 package changes).
+- Start frontend: `npm run dev` from `frontend/`.
+- Build frontend: `npm run build` from `frontend/`.
+
+## Intentionally postponed
+
+- FastAPI request/response schemas and real analysis endpoint.
+- LLM provider integration, requirement extraction, and backend evidence verification.
+- Persistent storage and PDF export.
 
 ## Next recommended phase
 
-Phase 2 — Define and validate the request/response schemas and build the provider-independent extraction interface, while keeping unsupported claims out of confirmed requirements. Do not configure a live provider until credentials and provider choice are ready.
+Phase 3 — Define the FastAPI analysis request/response contract and provider-independent service boundary, then connect the frontend to a real analysis response. Preserve the demo label until real provider results and evidence validation are implemented.

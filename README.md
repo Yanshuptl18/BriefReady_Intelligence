@@ -1,6 +1,6 @@
 # BriefReady Intelligence
 
-BriefReady Intelligence is a proposed AI-powered website that turns informal client project requests into structured, evidence-backed project briefs. It keeps original wording available, marks unresolved information as **To be confirmed**, and leaves review and editing with the user. AI extraction is not implemented in Phase 1.
+BriefReady Intelligence turns informal client project requests into structured, evidence-backed project briefs. The current frontend includes a clearly labeled demo workflow; it does not run real AI extraction or send request text to the backend. It keeps original wording visible, marks unresolved information as **To be confirmed**, and leaves review and editing with the user.
 
 Tagline: **Clarity before commitment. Evidence before assumptions.**
 
@@ -26,7 +26,17 @@ National_Hackthon/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
+│   │   │   ├── brief/
+│   │   │   ├── checklist/
+│   │   │   ├── common/
+│   │   │   ├── layout/
+│   │   │   ├── questions/
+│   │   │   ├── requirements/
+│   │   │   └── sections/
+│   │   ├── data/              # Explicit demonstration data
+│   │   ├── hooks/             # Demo workflow state
 │   │   ├── services/          # Backend API client
+│   │   ├── utils/             # Brief formatting helpers
 │   │   ├── App.jsx
 │   │   └── main.jsx
 │   ├── package.json
@@ -79,7 +89,11 @@ Set-Location frontend
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal (normally `http://127.0.0.1:5173`). The page checks backend connectivity and displays its status in the header.
+Open the Vite URL shown in the terminal (normally `http://127.0.0.1:5173`). The header checks backend health, but the analysis workflow stays in demo mode and does not send the request text to FastAPI.
+
+## Frontend demo mode
+
+Load the clearly identified synthetic clothing-store example or enter any request and select a domain. The result screen always uses the separately bundled example output, regardless of the text or domain selected, and states this before the results. Filters, checklist progress, editing, and clipboard copy work in the browser. These results are not AI-generated, and checklist or brief edits are not saved permanently. PDF export is planned for a later phase.
 
 ## Health endpoint
 
