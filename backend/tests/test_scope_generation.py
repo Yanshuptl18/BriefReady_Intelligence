@@ -288,6 +288,63 @@ def test_ai_draft_with_invalid_references_and_unsupported_terms_is_ignored():
     assert "Stripe" not in result.project_brief.project_overview
 
 
+@pytest.mark.parametrize("field", ["question", "deliverable", "brief"])
+def test_unknown_scope_reference_activates_deterministic_fallback(field):
+    source = "Customers can browse products."
+    requirements = [req("catalog", "Product browsing", source, quote=source)]
+    draft = {
+        "questions": [],
+        "deliverables": [{"title": "Product browsing", "description": source, "related_requirement_ids": ["catalog"]}],
+        "project_brief": {
+            **ProjectBrief().model_dump(),
+            "project_overview": source,
+            "objectives": source,
+            "project_overview_requirement_ids": ["catalog"],
+            "objectives_requirement_ids": ["catalog"],
+        },
+    }
+    if field == "question":
+        draft["questions"] = [{"related_requirement_id": "unknown", "question": "Which products should customers browse?"}]
+    elif field == "deliverable":
+        draft["deliverables"][0]["related_requirement_ids"] = ["unknown"]
+    else:
+        draft["project_brief"]["objectives_requirement_ids"] = ["unknown"]
+
+    result = generate_scope_outputs(original_text=source, requirements=requirements, generator=MockTextGenerator(draft))
+    assert result.ai_draft_used is False
+    assert result.fallback_category == "invalid_model_output"
+    assert result.deliverables[0].completed is False
+
+
+def test_grounded_multi_requirement_deliverable_is_preserved_and_incomplete():
+    requirements = [
+        req("browse", "Product browsing", "Customers can browse products.", quote="Customers can browse products."),
+        req("orders", "Order placement", "Customers can place orders.", quote="Customers can place orders."),
+    ]
+    draft = {
+        "questions": [],
+        "deliverables": [{
+            "title": "Product browsing and order placement",
+            "description": "Customers can browse products and place orders.",
+            "related_requirement_ids": ["browse", "orders"],
+        }],
+        "project_brief": {
+            **ProjectBrief().model_dump(),
+            "project_overview": "Customers can browse products.",
+            "objectives": "Customers can place orders.",
+            "project_overview_requirement_ids": ["browse"],
+            "objectives_requirement_ids": ["orders"],
+        },
+    }
+    result = generate_scope_outputs(
+        original_text="Customers can browse products. Customers can place orders.", requirements=requirements,
+        generator=MockTextGenerator(draft),
+    )
+    assert result.fallback_category is None
+    assert result.deliverables[0].related_requirement_ids == ["browse", "orders"]
+    assert result.deliverables[0].completed is False
+
+
 def test_execution_mode_enum_remains_backward_compatible():
     assert ExecutionMode.FALLBACK.value == "fallback"
 

@@ -44,7 +44,7 @@ test('completes API-backed review and labels AI, fallback, and demo responses ac
   expect(getPayload()).toEqual({ original_text: requestText, domain: 'web_development' })
   await expect(page.getByRole('heading', { name: 'Requirements', exact: true })).toBeVisible()
   await expect(page.getByText('Insufficient evidence')).toBeVisible()
-  await expect(page.getByText('No verified supporting quote is available for this requirement.')).toBeVisible()
+  await expect(page.getByText('This detail was not provided in the original request.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Questions to ask' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Deliverables checklist' })).toBeVisible()
   await expect(page.locator('#brief-title')).toHaveText('Project Brief')
@@ -79,7 +79,7 @@ test('filters all requirement statuses and resets the working state for a new re
   await expect(page.getByText('Target deadline')).toBeVisible()
   await page.getByRole('button', { name: /^Missing/ }).click()
   await expect(page.getByRole('heading', { name: 'Budget range', exact: true })).toBeVisible()
-  await expect(page.getByText('No verified supporting quote is available for this requirement.')).toBeVisible()
+  await expect(page.getByText('This detail was not provided in the original request.')).toBeVisible()
   await page.getByRole('group', { name: 'Filter requirements by status' }).getByRole('button', { name: /^All/ }).click()
   await expect(page.locator('.requirement-card')).toHaveCount(3)
 

@@ -106,7 +106,7 @@ export default function ProjectBrief({
       </div>
       {editing ? (
         <form className="brief-editor" onSubmit={saveChanges}>
-          <div className="editor-grid">{BRIEF_FIELDS.map(({ key, label }) => <label className={`editor-field editor-${key}`} key={key}><span>{label}</span><textarea value={draft[key] ?? ''} maxLength={5000} onChange={(event) => { setDraft((currentDraft) => ({ ...currentDraft, [key]: event.target.value })); setValidationError('') }} rows={key === 'project_overview' || key === 'budget' || key === 'timeline' ? 2 : 4} /></label>)}</div>
+          <div className="editor-grid">{BRIEF_FIELDS.map(({ key, label }) => { const fieldId = `brief-editor-${key}`; return <div className={`editor-field editor-${key}`} key={key}><label htmlFor={fieldId}><span>{label}</span></label><textarea id={fieldId} name={key} value={draft[key] ?? ''} maxLength={5000} onChange={(event) => { setDraft((currentDraft) => ({ ...currentDraft, [key]: event.target.value })); setValidationError('') }} rows={key === 'project_overview' || key === 'budget' || key === 'timeline' ? 2 : 4} /></div> })}</div>
           {validationError && <p className="validation-message" role="alert">{validationError}</p>}
           <div className="editor-actions"><Button type="button" variant="quiet" onClick={cancelChanges}>Cancel edits</Button><Button type="submit">Save changes <span aria-hidden="true">✓</span></Button></div>
         </form>
@@ -120,7 +120,7 @@ export default function ProjectBrief({
         <div className="brief-actions-right"><Button type="button" variant="quiet" onClick={onStartNew}>Start new analysis</Button><Button type="button" variant="quiet" onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button><Button type="button" onClick={downloadPdf}>Download PDF <span aria-hidden="true">↓</span></Button></div>
       </div>
       <p className="copy-feedback" role="status" aria-live="polite">{copyFeedback}</p>
-      {manualCopyText && <label className="manual-copy"><span>Brief text for manual copying</span><textarea readOnly value={manualCopyText} onFocus={(event) => event.target.select()} /></label>}
+      {manualCopyText && <div className="manual-copy"><label htmlFor="brief-manual-copy"><span>Brief text for manual copying</span></label><textarea id="brief-manual-copy" name="brief_manual_copy" readOnly value={manualCopyText} onFocus={(event) => event.target.select()} /></div>}
     </section>
   )
 }

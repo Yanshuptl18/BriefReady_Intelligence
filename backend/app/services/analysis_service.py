@@ -25,6 +25,7 @@ from app.providers.gemini_provider import GeminiTextGenerator
 from app.services.extraction_service import extract_with_provider, local_fallback_extract
 from app.services.evidence_verification_service import verify_requirements
 from app.services.scope_output_service import generate_scope_outputs
+from app.services.text_utils import truncate_at_word_boundary
 from app.services.contradiction_service import detect_contradictions, reconcile_conflicts
 
 logger = logging.getLogger(__name__)
@@ -215,21 +216,7 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                         response.mode_warning,
                         _verification_warning(verification.failure_category),
                     )
-                    response.summary = (
-                        (response.summary or "")
-                        + " Semantic verification was unavailable or bounded; uncertain candidates "
-                        "use deterministic quote checks and need human review."
-                    )
-                elif verification.mode in {VerificationMode.SEMANTIC, VerificationMode.HYBRID}:
-                    response.summary = (
-                        (response.summary or "")
-                        + " Independent semantic verification was applied; confidence values are estimates."
-                    )
-                else:
-                    response.summary = (
-                        (response.summary or "")
-                        + " Evidence quotes were checked deterministically; no semantic verifier call was needed."
-                    )
+                response.summary = (response.summary or "") + " " + _verification_summary(verification)
                 _log_analysis(
                     analysis_id, "gemini", settings.gemini_model, "ai", started,
                     "success" if not verification.failure_category else "verification_fallback",
@@ -322,7 +309,7 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
     for category, fact in categorized_facts:
         if fact.evidence_quote and (fact.evidence_quote, category) not in known_pairs:
             candidate_rows.append(
-                (f"{category.value.replace('_', ' ').title()}: {fact.value[:110]}", fact.value,
+                (f"{category.value.replace('_', ' ').title()}: {truncate_at_word_boundary(fact.value, 110, ellipsis=True)}", fact.value,
                  category, _fact_status(category, fact.value, request.original_text), fact.evidence_quote)
             )
             known_pairs.add((fact.evidence_quote, category))
@@ -330,7 +317,7 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
     requirements = [
         Requirement(
             id=f"requirement-{index}",
-            title=title[:160],
+            title=truncate_at_word_boundary(title, 160),
             description=details,
             category=category if isinstance(category, RequirementCategory) else RequirementCategory(category),
             status=status,
@@ -375,7 +362,7 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
              "semantically accurate than LLM extraction; review and edit the candidates."
     )
     if extracted.objective.value:
-        summary = f"{summary} Objective: {extracted.objective.value[:350]}"
+        summary = f"{summary} Objective: {truncate_at_word_boundary(extracted.objective.value, 350, ellipsis=True)}"
     return AnalysisResponse(
         success=True,
         analysis_id=analysis_id,
@@ -476,8 +463,36 @@ def _verification_warning(category: str) -> str:
     )
 
 
-def _append_warning(current: str | None, addition: str) -> str:
-    return f"{current} {addition}".strip()
+def _append_warning(current: str | None, addition: str | None) -> str | None:
+    current_text = current.strip() if isinstance(current, str) else ""
+    addition_text = addition.strip() if isinstance(addition, str) else ""
+    if not current_text:
+        return addition_text or None
+    if not addition_text:
+        return current_text
+    current_key = current_text.casefold()
+    addition_key = addition_text.casefold()
+    if addition_key in current_key:
+        return current_text
+    if current_key in addition_key:
+        return addition_text
+    return f"{current_text} {addition_text}"
+
+
+def _verification_summary(verification) -> str:
+    if verification.failure_category:
+        if verification.mode in {VerificationMode.SEMANTIC, VerificationMode.HYBRID}:
+            return (
+                "Semantic verification was applied to the bounded batch; remaining items use "
+                "deterministic checks and need human review."
+            )
+        return (
+            "Semantic verification did not complete; source quotes were checked deterministically "
+            "and uncertain items need human review."
+        )
+    if verification.mode in {VerificationMode.SEMANTIC, VerificationMode.HYBRID}:
+        return "Independent semantic verification was applied; confidence values are estimates."
+    return "Evidence quotes were checked deterministically; semantic verification was not applied."
 
 
 def _is_relevant_missing_specification(item: str, original_text: str, domain: Domain) -> bool:

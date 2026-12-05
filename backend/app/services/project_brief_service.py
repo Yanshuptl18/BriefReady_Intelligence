@@ -11,6 +11,7 @@ from app.schemas.requirement import (
     RequirementStatus,
     VerificationOutcome,
 )
+from app.services.text_utils import truncate_at_word_boundary
 
 
 def build_project_brief(
@@ -119,7 +120,7 @@ def _clean(value: str) -> str:
     value = re.sub(r"\s+", " ", value).strip()
     value = re.sub(r"^(?:hi|hello|hey)[,!\s]+", "", value, flags=re.I)
     value = re.sub(r"^(?:i need|we need|i want|we want)\s+", "", value, flags=re.I)
-    return value[:600]
+    return truncate_at_word_boundary(value, 600, ellipsis=True)
 
 
 def _numbered(items: list[Requirement], prefix: str) -> str:

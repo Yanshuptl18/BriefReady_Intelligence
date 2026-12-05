@@ -15,6 +15,7 @@ from app.schemas.requirement import (
     VerificationOutcome,
 )
 from app.services.evidence_matcher import match_evidence_quote, source_substring
+from app.services.text_utils import truncate_at_word_boundary
 
 MAX_SEMANTIC_BATCH = 12
 MAX_VERIFICATION_MESSAGE_CHARS = 36_000
@@ -183,8 +184,8 @@ def _verification_message(original_text: str, domain: Domain, requirements: list
         "requirements": [
             {
                 "id": item.id,
-                "title": item.title[:160],
-                "description": item.description[:500],
+                "title": truncate_at_word_boundary(item.title, 160),
+                "description": truncate_at_word_boundary(item.description, 500),
                 "preliminary_status": item.status.value,
                 "candidate_quote": item.evidence_quote or "",
             }

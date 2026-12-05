@@ -7,9 +7,16 @@ const outcomeLabels = {
 }
 const outcomeTone = { supported: 'supported', partially_supported: 'partial', contradicted: 'contradicted', insufficient_evidence: 'insufficient' }
 
-export default function RequirementCard({ requirement }) {
+export default function RequirementCard({ requirement, conflictingQuotes = [] }) {
   const status = requirement.status
   const outcome = requirement.verification_outcome
+  const contradicted = outcome === 'contradicted'
+  const quotes = contradicted ? conflictingQuotes.filter(Boolean) : [requirement.evidence_quote].filter(Boolean)
+  const evidenceLabel = contradicted
+    ? (quotes.length ? 'CONFLICTING SOURCE STATEMENTS' : 'CONFLICT — SOURCE EVIDENCE UNAVAILABLE')
+    : requirement.evidence_quote
+      ? (requirement.evidence_match_type && requirement.evidence_match_type !== 'none' ? `SOURCE QUOTE · ${requirement.evidence_match_type}` : 'SOURCE STATEMENT')
+      : status === 'missing' ? 'NOT SPECIFIED IN REQUEST' : 'NO VERIFIED SOURCE QUOTE'
   return (
     <article className="requirement-card">
       <div className="requirement-main">
@@ -20,8 +27,8 @@ export default function RequirementCard({ requirement }) {
         {requirement.confidence != null && <p className="confidence-note">Model confidence estimate: {Number(requirement.confidence).toFixed(2)} · uncalibrated</p>}
       </div>
       <div className={`evidence-box ${requirement.evidence_quote ? '' : 'evidence-missing'}`}>
-        <span className="evidence-label">{requirement.evidence_quote ? `SOURCE QUOTE · ${requirement.evidence_match_type || 'verified'}` : 'NO VERIFIED SOURCE QUOTE'}</span>
-        {requirement.evidence_quote ? <blockquote>“{requirement.evidence_quote}”</blockquote> : <p>No verified supporting quote is available for this requirement.</p>}
+        <span className="evidence-label">{evidenceLabel}</span>
+        {quotes.length ? quotes.map((quote, index) => <blockquote key={`${index}-${quote}`}>“{quote}”</blockquote>) : <p>{contradicted ? 'The analysis identified conflicting directions, but could not verify the source wording.' : status === 'missing' ? 'This detail was not provided in the original request.' : 'No verified supporting quote is available for this requirement.'}</p>}
       </div>
     </article>
   )

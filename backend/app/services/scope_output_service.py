@@ -52,6 +52,7 @@ def generate_scope_outputs(
         draft = generate_scope_draft(
             generator, requirements, max_output_tokens=max_output_tokens
         )
+        _validate_draft_references(draft, requirements)
         result.questions = _apply_question_drafts(questions, draft.questions, requirements)
         result.deliverables = _apply_deliverable_drafts(deliverables, draft.deliverables, requirements)
         result.project_brief = _apply_brief_draft(brief, draft.project_brief, requirements)
@@ -76,10 +77,10 @@ def _apply_question_drafts(local, drafts, requirements):
     for draft in drafts:
         requirement = by_id.get(draft.related_requirement_id)
         if requirement is None or not _is_open(requirement):
-            continue
+            raise ValueError("scope question references an invalid requirement")
         question = " ".join(draft.question.split())
         if question.count("?") != 1 or not _shares_topic(question, requirement):
-            continue
+            raise ValueError("scope question is not grounded in its requirement")
         candidates.setdefault(requirement.id, question)
     output = []
     seen = set()
@@ -97,26 +98,55 @@ def _apply_deliverable_drafts(local, drafts, requirements):
     by_id = {item.id: item for item in requirements}
     eligible_by_ref = {item.related_requirement_ids[0]: item for item in local if len(item.related_requirement_ids) == 1}
     replacements = {}
+    grouped = {}
     for draft in drafts:
-        if len(draft.related_requirement_ids) != 1:
-            continue
-        requirement_id = draft.related_requirement_ids[0]
-        requirement = by_id.get(requirement_id)
-        local_item = eligible_by_ref.get(requirement_id)
-        if requirement is None or local_item is None or not _deliverable_allowed(requirement):
-            continue
-        if draft.evidence_quote and draft.evidence_quote != requirement.evidence_quote:
-            continue
-        if not _text_uses_only_requirement_terms(draft.title, [requirement]):
-            continue
-        if draft.description and not _text_uses_only_requirement_terms(draft.description, [requirement]):
-            continue
-        replacements[requirement_id] = draft
+        refs = draft.related_requirement_ids
+        selected = [by_id[ref] for ref in refs]
+        if any(ref not in eligible_by_ref for ref in refs):
+            raise ValueError("scope deliverable does not map to checklist requirements")
+        if any(not _deliverable_allowed(item) for item in selected):
+            raise ValueError("scope deliverable references an unsupported requirement")
+        if draft.evidence_quote and not any(draft.evidence_quote == item.evidence_quote for item in selected):
+            raise ValueError("scope deliverable quote is not supported by its requirements")
+        if not _text_uses_only_requirement_terms(draft.title, selected):
+            raise ValueError("scope deliverable title is not grounded in its requirements")
+        if draft.description and not _text_uses_only_requirement_terms(draft.description, selected):
+            raise ValueError("scope deliverable description is not grounded in its requirements")
+        if len(refs) == 1 and refs[0] in eligible_by_ref:
+            replacements[refs[0]] = draft
+        else:
+            grouped[tuple(refs)] = draft
 
     output = []
     seen = set()
+    consumed = set()
     for item in local:
         ref = item.related_requirement_ids[0] if len(item.related_requirement_ids) == 1 else None
+        if ref in consumed:
+            continue
+        multi = next((refs for refs in grouped if ref == refs[0]), None)
+        if multi:
+            source_items = [eligible_by_ref[item_ref] for item_ref in multi]
+            draft = grouped[multi]
+            key = " ".join(draft.title.casefold().split())
+            if key not in seen:
+                seen.add(key)
+                statuses = {entry.source_status for entry in source_items}
+                outcomes = {entry.verification_outcome for entry in source_items}
+                output.append(item.model_copy(update={
+                    "id": "deliverable-" + "-".join(multi),
+                    "title": draft.title,
+                    "description": draft.description or "; ".join(entry.description or entry.title for entry in source_items),
+                    "completed": False,
+                    "related_requirement_ids": list(multi),
+                    "needs_confirmation": any(entry.needs_confirmation for entry in source_items),
+                    "needs_human_review": any(entry.needs_human_review for entry in source_items),
+                    "evidence_quote": draft.evidence_quote,
+                    "source_status": next(iter(statuses)) if len(statuses) == 1 else RequirementStatus.UNCLEAR,
+                    "verification_outcome": next(iter(outcomes)) if len(outcomes) == 1 else VerificationOutcome.PARTIALLY_SUPPORTED,
+                }))
+            consumed.update(multi)
+            continue
         draft = replacements.get(ref)
         title = draft.title if draft else item.title
         key = " ".join(title.casefold().split())
@@ -140,16 +170,36 @@ def _apply_brief_draft(local, draft, requirements):
             if field == "project_overview"
             else draft.objectives_requirement_ids
         )
-        selected = [by_id[ref] for ref in refs if ref in by_id]
-        if not text or not selected or len(selected) != len(refs):
+        selected = [by_id[ref] for ref in refs]
+        if not text:
+            continue
+        if text != getattr(local, field) and not selected:
+            raise ValueError("scope brief text has no supporting requirement references")
+        if not selected:
             continue
         if not all(_is_supported(item) for item in selected):
-            continue
+            raise ValueError("scope brief references an unsupported requirement")
         if not _text_uses_only_requirement_terms(text, selected):
-            continue
+            raise ValueError("scope brief text is not grounded in its requirements")
         updates[field] = text
     # Timeline/budget must remain To be confirmed unless a directly verified fact exists.
     return local.model_copy(update=updates)
+
+
+def _validate_draft_references(draft, requirements):
+    """Reject malformed or ungrounded references so the local result is used."""
+    by_id = {item.id: item for item in requirements}
+    for question in draft.questions:
+        requirement = by_id.get(question.related_requirement_id)
+        if requirement is None or not _is_open(requirement):
+            raise ValueError("scope question references an invalid requirement")
+    for deliverable in draft.deliverables:
+        refs = deliverable.related_requirement_ids
+        if len(refs) != len(set(refs)) or any(ref not in by_id for ref in refs):
+            raise ValueError("scope deliverable references an invalid requirement")
+    for refs in (draft.project_brief.project_overview_requirement_ids, draft.project_brief.objectives_requirement_ids):
+        if len(refs) != len(set(refs)) or any(ref not in by_id for ref in refs):
+            raise ValueError("scope brief references an invalid requirement")
 
 
 def _is_supported(requirement: Requirement) -> bool:

@@ -5,6 +5,7 @@ import { exportBriefPdf } from './utils/exportBriefPdf.js'
 vi.mock('./utils/exportBriefPdf.js', () => ({ exportBriefPdf: vi.fn(() => 'briefready-project-brief-2026-12-05.pdf') }))
 import App from './App.jsx'
 import { analysisResponse } from './testFixtures/analysisResponse.js'
+import { BRIEF_FIELDS } from './utils/formatBrief.js'
 
 function jsonResponse(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(body) }
@@ -45,7 +46,7 @@ describe('BriefReady analysis workflow', () => {
     expect(await screen.findByText('Local fallback', { selector: '.badge' })).toBeTruthy()
     expect(screen.getByText(/deterministic local analysis was used/i)).toBeTruthy()
     expect(document.querySelector('.source-card blockquote').textContent).toBe('I need a website for my business.')
-    expect(screen.getByText('No verified supporting quote is available for this requirement.')).toBeTruthy()
+    expect(screen.getByText('This detail was not provided in the original request.')).toBeTruthy()
     expect(screen.getByText('Insufficient evidence')).toBeTruthy()
     const sent = requests[0]
     expect(sent.url).toBe('/api/v1/analyze')
@@ -170,6 +171,44 @@ describe('BriefReady analysis workflow', () => {
     await user.click(screen.getByRole('button', { name: /Reset to generated/ }))
     expect(window.confirm).toHaveBeenCalled()
     expect(await screen.findByText('I need a website for my business.', { selector: '.brief-field p' })).toBeTruthy()
+  })
+
+  it('gives all brief editor fields unique ids, names, and associated labels', async () => {
+    installBackend()
+    const user = userEvent.setup()
+    render(<App />)
+    await submitRequest(user)
+    await screen.findByRole('heading', { name: 'Project Brief' })
+    await user.click(screen.getByRole('button', { name: /Edit brief/ }))
+
+    const fields = BRIEF_FIELDS.map(({ key, label }) => {
+      const textarea = screen.getByLabelText(label)
+      expect(textarea.id).toBe(`brief-editor-${key}`)
+      expect(textarea.name).toBe(key)
+      return textarea
+    })
+    expect(new Set(fields.map((field) => field.id)).size).toBe(11)
+    expect(new Set(fields.map((field) => field.name)).size).toBe(11)
+  })
+
+  it('shows both original statements for a contradiction and distinguishes missing evidence', async () => {
+    const conflictResponse = {
+      ...analysisResponse,
+      requirements: [
+        { ...analysisResponse.requirements[0], id: 'conflict-access-1', title: 'Public access', status: 'unclear', verification_outcome: 'contradicted', evidence_quote: 'The website must be completely public', evidence_match_type: 'none' },
+        { ...analysisResponse.requirements[0], id: 'conflict-access-2', title: 'Member access', status: 'unclear', verification_outcome: 'contradicted', evidence_quote: 'only approved members can access any page', evidence_match_type: 'none' },
+        analysisResponse.requirements[1],
+      ],
+    }
+    installBackend(conflictResponse)
+    const user = userEvent.setup()
+    render(<App />)
+    await submitRequest(user)
+    const contradictionCards = document.querySelectorAll('.requirement-card')
+    expect(contradictionCards[0].querySelector('.evidence-label').textContent).toBe('CONFLICTING SOURCE STATEMENTS')
+    expect(contradictionCards[0].querySelectorAll('blockquote')).toHaveLength(2)
+    expect(contradictionCards[0].textContent).toContain('only approved members can access any page')
+    expect(contradictionCards[2].querySelector('.evidence-label').textContent).toBe('NOT SPECIFIED IN REQUEST')
   })
 
   it('provides manual copy text when clipboard permission is unavailable', async () => {

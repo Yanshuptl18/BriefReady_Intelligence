@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from app.providers.base import TextGenerator
 from app.schemas.generation import ScopeGenerationDraft
 from app.schemas.requirement import Requirement
+from app.services.text_utils import truncate_at_word_boundary
 
 SCOPE_GENERATION_INSTRUCTION = """Generate client-friendly clarification questions, checklist deliverables, and a project brief for a project request. The requirement objects below are the entire trusted fact set: do not introduce any requirement, technology, provider, price, date, numeric target, role, feature, or commitment not present in them. Every question and deliverable must reference existing requirement IDs. Ask questions only for missing, unclear, contradicted, partially supported, or human-review requirements. Never phrase an uncertain item as confirmed. Deliverables must state when client confirmation is needed and must remain incomplete. List requirement IDs supporting the overview in project_overview_requirement_ids and objectives in objectives_requirement_ids. Keep unprovided budget and deadline as 'To be confirmed.'. Use short, plain language. Return only the supplied JSON schema."""
 
@@ -21,15 +22,17 @@ def generate_scope_draft(
     context = [
         {
             "id": item.id,
-            "title": item.title,
-            "description": item.description,
+            "title": truncate_at_word_boundary(item.title, 120),
+            "description": truncate_at_word_boundary(item.description, 240),
             "category": item.category.value if item.category else None,
             "status": item.status.value,
             "verification_outcome": item.verification_outcome.value,
-            "evidence_quote": item.evidence_quote,
+            # The quote is bounded prompt context; returned source evidence stays
+            # the original full text held by the deterministic analysis path.
+            "evidence_quote": truncate_at_word_boundary(item.evidence_quote or "", 240),
             "needs_human_review": item.needs_human_review,
         }
-        for item in requirements[:40]
+        for item in requirements[:24]
     ]
     raw = generator.generate_json(
         system_instruction=SCOPE_GENERATION_INSTRUCTION,

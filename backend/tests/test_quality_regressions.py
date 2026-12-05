@@ -1,5 +1,6 @@
 import json
 from types import SimpleNamespace
+import pytest
 
 from app.schemas.brief import ProjectBrief
 from app.schemas.common import Domain
@@ -23,6 +24,34 @@ from app.services import analysis_service
 
 
 SOURCE = "Customers can browse products. Customers can place orders."
+
+
+@pytest.mark.parametrize("current,addition,expected", [
+    (None, "Scope fallback used.", "Scope fallback used."),
+    ("", "Scope fallback used.", "Scope fallback used."),
+    ("Existing warning.", None, "Existing warning."),
+    ("Existing warning.", " New warning.", "Existing warning. New warning."),
+    ("Existing warning. Scope fallback used.", "Scope fallback used.", "Existing warning. Scope fallback used."),
+    ("Existing warning.", "", "Existing warning."),
+    (None, "  ", None),
+])
+def test_append_warning_handles_empty_values_and_deduplicates(current, addition, expected):
+    assert analysis_service._append_warning(current, addition) == expected
+
+
+def test_verification_summary_never_says_semantic_verification_was_and_was_not_applied():
+    from app.services.evidence_verification_service import VerificationRun
+    from app.schemas.execution import VerificationMode
+
+    failed = VerificationRun([], VerificationMode.DETERMINISTIC, "semantic_verification_unavailable")
+    bounded = VerificationRun([], VerificationMode.HYBRID, "input_limit")
+    applied = VerificationRun([], VerificationMode.SEMANTIC)
+    deterministic = VerificationRun([], VerificationMode.DETERMINISTIC)
+
+    assert "did not complete" in analysis_service._verification_summary(failed)
+    assert "applied to the bounded batch" in analysis_service._verification_summary(bounded)
+    assert "Independent semantic verification was applied" in analysis_service._verification_summary(applied)
+    assert "semantic verification was not applied" in analysis_service._verification_summary(deterministic)
 
 
 def extraction_result():
@@ -92,6 +121,28 @@ def test_fallback_bounds_output_at_the_documented_maximum_input_size():
     result = local_fallback_extract(AnalysisRequest(original_text=text, domain=Domain.WEB_DEVELOPMENT))
     assert len(result.requirements) == 1
     assert len(result.requirements[0].evidence_quote) <= 1_000
+
+
+def test_fallback_preserves_long_source_quotes_and_does_not_cut_words():
+    long_sentence = ("Customers can browse products " * 550).strip() + "."
+    result = local_fallback_extract(AnalysisRequest(original_text=long_sentence, domain=Domain.WEB_DEVELOPMENT))
+    assert result.requirements
+    assert result.requirements[0].evidence_quote == long_sentence
+    assert len(result.requirements[0].evidence_quote) > 15_000
+
+
+def test_fallback_ignores_incomplete_conjunction_fragment_without_losing_source_quote():
+    source = "Customers can browse products, and pr."
+    result = local_fallback_extract(AnalysisRequest(original_text=source, domain=Domain.WEB_DEVELOPMENT))
+    assert len(result.requirements) == 1
+    assert result.requirements[0].evidence_quote == "Customers can browse products"
+    assert "and pr" not in result.requirements[0].details
+
+
+def test_fallback_deduplicates_near_identical_long_repeated_requirements():
+    source = (("Customers can browse products and customers may browse products. ") * 240)[:19_500]
+    result = local_fallback_extract(AnalysisRequest(original_text=source, domain=Domain.WEB_DEVELOPMENT))
+    assert len(result.requirements) == 1
 
 
 def test_undecided_budget_is_not_confirmed_and_is_reported_missing():

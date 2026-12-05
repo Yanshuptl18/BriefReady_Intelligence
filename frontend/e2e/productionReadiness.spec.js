@@ -12,6 +12,13 @@ test('versioned health endpoint is available without Gemini credentials', async 
   })
 })
 
+test('favicon is served as an SVG without a missing asset response', async ({ request }) => {
+  const response = await request.get('/favicon.svg')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('image/svg+xml')
+  expect(await response.text()).toContain('<svg')
+})
+
 test('CORS allows the configured frontend origin without wildcard or credentials', async ({ request }) => {
   const response = await request.fetch(`${backendUrl}/api/v1/analyze`, {
     method: 'OPTIONS',

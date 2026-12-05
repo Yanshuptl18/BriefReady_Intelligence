@@ -19,21 +19,21 @@ class GeneratedDeliverable(APIModel):
 
 
 class GeneratedProjectBrief(ProjectBrief):
-    project_overview: str = Field(min_length=1, max_length=3_000)
-    objectives: str = Field(min_length=1, max_length=3_000)
-    functional_requirements: str = Field(min_length=1, max_length=3_000)
-    non_functional_requirements: str = Field(min_length=1, max_length=3_000)
-    technical_considerations: str = Field(min_length=1, max_length=3_000)
-    deliverables: str = Field(min_length=1, max_length=3_000)
+    project_overview: str = Field(min_length=1, max_length=1_200)
+    objectives: str = Field(min_length=1, max_length=1_200)
+    functional_requirements: str = Field(min_length=1, max_length=1_200)
+    non_functional_requirements: str = Field(min_length=1, max_length=1_200)
+    technical_considerations: str = Field(min_length=1, max_length=1_200)
+    deliverables: str = Field(min_length=1, max_length=1_200)
     timeline: str = Field(min_length=1, max_length=500)
     budget: str = Field(min_length=1, max_length=500)
     assumptions: str = Field(min_length=1, max_length=1_000)
-    open_questions: str = Field(min_length=1, max_length=3_000)
-    project_overview_requirement_ids: list[str] = Field(default_factory=list, max_length=12)
-    objectives_requirement_ids: list[str] = Field(default_factory=list, max_length=12)
+    open_questions: str = Field(min_length=1, max_length=1_200)
+    project_overview_requirement_ids: list[str] = Field(default_factory=list, max_length=8)
+    objectives_requirement_ids: list[str] = Field(default_factory=list, max_length=8)
 
 
 class ScopeGenerationDraft(APIModel):
-    questions: list[GeneratedQuestion] = Field(max_length=12)
-    deliverables: list[GeneratedDeliverable] = Field(max_length=24)
+    questions: list[GeneratedQuestion] = Field(max_length=8)
+    deliverables: list[GeneratedDeliverable] = Field(max_length=12)
     project_brief: GeneratedProjectBrief

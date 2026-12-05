@@ -15,7 +15,13 @@ export default function RequirementList({ requirements }) {
   return (
     <section className="requirements-section" aria-labelledby="requirements-title">
       <div className="section-title-row"><div><p className="eyebrow">EVIDENCE REVIEW</p><h3 id="requirements-title">Requirements</h3><p>Requirement status and evidence verification are shown separately.</p></div><RequirementFilters active={activeFilter} onChange={setActiveFilter} counts={counts} /></div>
-      {visibleRequirements.length ? <div className="requirement-list">{visibleRequirements.map((item) => <RequirementCard key={item.id} requirement={item} />)}</div> : <EmptyState title="No requirements in this filter" text="Choose another status or review all requirements." />}
+      {visibleRequirements.length ? <div className="requirement-list">{visibleRequirements.map((item) => {
+        const conflictGroup = item.id.replace(/-[12]$/, '')
+        const conflictingQuotes = item.verification_outcome === 'contradicted'
+          ? requirements.filter((candidate) => candidate.verification_outcome === 'contradicted' && candidate.id.replace(/-[12]$/, '') === conflictGroup).map((candidate) => candidate.evidence_quote)
+          : []
+        return <RequirementCard key={item.id} requirement={item} conflictingQuotes={conflictingQuotes} />
+      })}</div> : <EmptyState title="No requirements in this filter" text="Choose another status or review all requirements." />}
     </section>
   )
 }
