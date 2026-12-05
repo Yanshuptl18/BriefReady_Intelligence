@@ -14,9 +14,9 @@ class EvidenceFact(APIModel):
 class RequirementCandidate(APIModel):
     title: str = Field(min_length=1, max_length=160)
     details: str = Field(min_length=1, max_length=1_000)
-    kind: Literal["functional", "non_functional", "integration", "constraint", "platform"]
+    kind: Literal["functional", "non_functional", "integration", "constraint", "platform", "timeline", "budget"]
     status: RequirementStatus
-    evidence_quote: str = Field(min_length=1, max_length=1_000)
+    evidence_quote: str | None = Field(default=None, max_length=1_000)
     ambiguity_reason: str = Field(max_length=500)
 
 

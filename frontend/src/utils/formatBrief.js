@@ -3,6 +3,7 @@ export const BRIEF_FIELDS = [
   { key: 'objectives', label: 'Objectives' },
   { key: 'functional_requirements', label: 'Functional requirements' },
   { key: 'non_functional_requirements', label: 'Non-functional requirements' },
+  { key: 'user_roles_responsibilities', label: 'User roles and responsibilities' },
   { key: 'technical_considerations', label: 'Technical considerations' },
   { key: 'deliverables', label: 'Deliverables' },
   { key: 'timeline', label: 'Timeline' },

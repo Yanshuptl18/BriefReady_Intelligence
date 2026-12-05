@@ -1,30 +1,16 @@
-"""Assemble a traceable brief from the verified requirement set."""
+"""Build client-facing brief content without exposing internal review metadata."""
 
 import re
 
 from app.schemas.brief import ProjectBrief, TO_BE_CONFIRMED
 from app.schemas.deliverable import Deliverable
-from app.schemas.question import ClarificationQuestion
+from app.schemas.question import ClarificationQuestion, QuestionPriority
 from app.schemas.requirement import (
     Requirement,
     RequirementCategory,
     RequirementStatus,
     VerificationOutcome,
 )
-
-_FUNCTIONAL = {
-    RequirementCategory.PROJECT_OBJECTIVE,
-    RequirementCategory.FUNCTIONAL,
-    RequirementCategory.DELIVERABLE,
-    RequirementCategory.USER_ROLE,
-}
-_NON_FUNCTIONAL = {RequirementCategory.NON_FUNCTIONAL}
-_TECHNICAL = {
-    RequirementCategory.INTEGRATION,
-    RequirementCategory.CONSTRAINT,
-    RequirementCategory.PLATFORM,
-    RequirementCategory.DEPENDENCY_ASSUMPTION,
-}
 
 
 def build_project_brief(
@@ -33,151 +19,161 @@ def build_project_brief(
     deliverables: list[Deliverable],
     questions: list[ClarificationQuestion],
 ) -> ProjectBrief:
-    included = [r for r in requirements if _is_supported(r)]
-    uncertain = [
-        r for r in requirements
-        if r.status is RequirementStatus.MISSING
-        or r.status is RequirementStatus.UNCLEAR
-        or r.verification_outcome in {
-            VerificationOutcome.PARTIALLY_SUPPORTED,
-            VerificationOutcome.INSUFFICIENT_EVIDENCE,
+    supported = [item for item in requirements if _is_supported(item)]
+    open_items = [item for item in requirements if not _is_supported(item)]
+    objectives = _unique_items([item for item in supported if item.category is RequirementCategory.PROJECT_OBJECTIVE])
+    functional = _unique_items([
+        item for item in supported
+        if item.category in {RequirementCategory.FUNCTIONAL, RequirementCategory.DELIVERABLE}
+        and not _is_planning_only(item)
+    ])
+    non_functional = _unique_items([item for item in supported if item.category is RequirementCategory.NON_FUNCTIONAL])
+    roles = _unique_items([item for item in supported if item.category is RequirementCategory.USER_ROLE])
+    technical = _unique_items([
+        item for item in supported
+        if item.category in {
+            RequirementCategory.INTEGRATION, RequirementCategory.CONSTRAINT,
+            RequirementCategory.PLATFORM, RequirementCategory.DEPENDENCY_ASSUMPTION,
         }
-    ]
-    excluded = [r for r in requirements if _is_explicitly_excluded(r)]
+    ])
 
-    overview_source = next(
-        (r for r in included if r.category is RequirementCategory.PROJECT_OBJECTIVE),
-        next((r for r in included if r.category in _FUNCTIONAL), None),
-    )
-    overview = _requirement_line(overview_source) if overview_source else TO_BE_CONFIRMED
+    overview_item = next(iter(objectives), next(iter(functional), None))
+    overview = _clean(overview_item.description) if overview_item else TO_BE_CONFIRMED
+    if overview_item and overview_item.category is RequirementCategory.PROJECT_OBJECTIVE:
+        functional = [item for item in functional if _normalize(item.description) != _normalize(overview_item.description)]
+    objective_text = _numbered(objectives, "OBJ") or TO_BE_CONFIRMED
+    functional_text = _numbered(functional, "FR") or TO_BE_CONFIRMED
+    excluded = _excluded_scope(requirements)
+    if excluded:
+        functional_text = ("\n".join(part for part in (functional_text if functional_text != TO_BE_CONFIRMED else "", "Explicit exclusions\n" + "\n".join(f"- {line}" for line in excluded)) if part))
+    non_functional_text = _numbered(non_functional, "NFR") or TO_BE_CONFIRMED
+    role_names = _dedupe([name for item in roles if (name := _role_name(item.description))])
+    role_text = "\n".join(f"- {name}" for name in role_names) or TO_BE_CONFIRMED
 
-    objectives = _lines(_unique([r for r in included if r.category is RequirementCategory.PROJECT_OBJECTIVE]))
-    if not objectives:
-        objectives = _lines([r for r in included if r.category in _FUNCTIONAL][:6])
-
-    functional_rows = [
-        r for r in included
-        if r.category in _FUNCTIONAL and not _is_planning_only(r)
-    ]
-    functional = _lines(_unique(functional_rows))
-    functional += _section("Unclear or missing scope", _unique(uncertain))
-    functional += _section("Explicitly excluded by the request", _unique(excluded))
-
-    non_functional = _lines(_unique([r for r in included if r.category in _NON_FUNCTIONAL]))
-    non_functional += _section("Unclear non-functional scope", _unique([r for r in uncertain if r.category in _NON_FUNCTIONAL]))
-
-    technical = _lines(_unique([r for r in included if r.category in _TECHNICAL]))
-    technical += _section(
-        "Technical choices to confirm",
-        [r for r in uncertain if r.category in _TECHNICAL or _is_technical_missing(r)],
-    )
+    technical_lines = [_clean(item.description) for item in technical]
+    for item in open_items:
+        if item.category in {
+            RequirementCategory.INTEGRATION, RequirementCategory.CONSTRAINT,
+            RequirementCategory.PLATFORM, RequirementCategory.MISSING_INFORMATION,
+        } and _is_technical(item):
+            technical_lines.append(f"{_clean(item.title)}: To be confirmed.")
+    technical_text = "\n".join(_dedupe(technical_lines)) or TO_BE_CONFIRMED
 
     deliverable_text = "\n".join(
-        f"- [{'To be confirmed' if item.needs_confirmation else 'Included'}] {item.title}"
-        + (f" (requirements: {', '.join(item.related_requirement_ids)})" if item.related_requirement_ids else "")
-        for item in deliverables
+        f"- {_clean(item.title)}" for item in _dedupe_deliverables(deliverables)
     ) or TO_BE_CONFIRMED
-
     timeline = _planned_value(requirements, RequirementCategory.TIMELINE, original_text)
     budget = _planned_value(requirements, RequirementCategory.BUDGET, original_text)
-    open_questions = "\n".join(
-        f"- [{question.priority.value}] {question.question}"
-        + (f" (requirement: {question.related_requirement_id})" if question.related_requirement_id else "")
-        for question in questions
-    ) or "No additional questions were generated from the verified requirements."
+    question_groups = []
+    for priority in (QuestionPriority.BLOCKING, QuestionPriority.IMPORTANT, QuestionPriority.MINOR):
+        lines = _dedupe([_clean(item.question) for item in questions if item.priority is priority])
+        if lines:
+            question_groups.append(f"{priority.value.title()}\n" + "\n".join(f"- {line}" for line in lines))
 
     return ProjectBrief(
         project_overview=overview,
-        objectives=objectives,
-        functional_requirements=functional or TO_BE_CONFIRMED,
-        non_functional_requirements=non_functional or TO_BE_CONFIRMED,
-        technical_considerations=technical or TO_BE_CONFIRMED,
+        objectives=objective_text,
+        functional_requirements=functional_text,
+        non_functional_requirements=non_functional_text,
+        user_roles_responsibilities=role_text,
+        technical_considerations=technical_text,
         deliverables=deliverable_text,
         timeline=timeline,
         budget=budget,
-        assumptions="No additional assumptions are treated as client-confirmed.",
-        open_questions=open_questions,
+        assumptions="No client-approved assumptions were identified.",
+        open_questions="\n\n".join(question_groups) or "No unresolved questions were generated.",
     )
 
 
-def _is_supported(requirement: Requirement) -> bool:
-    return (
-        requirement.status is RequirementStatus.CONFIRMED
-        and requirement.verification_outcome is VerificationOutcome.SUPPORTED
+def _is_supported(item: Requirement) -> bool:
+    return item.status is RequirementStatus.CONFIRMED and item.verification_outcome is VerificationOutcome.SUPPORTED
+
+
+def _is_technical(item: Requirement) -> bool:
+    text = f"{item.title} {item.description}".casefold()
+    return any(term in text for term in ("payment", "provider", "integration", "platform", "database", "hosting", "api"))
+
+
+def _excluded_scope(requirements: list[Requirement]) -> list[str]:
+    output = []
+    for item in requirements:
+        quote = item.evidence_quote or ""
+        if item.verification_outcome is not VerificationOutcome.CONTRADICTED or not re.search(
+            r"\b(?:no|not|never|without|exclude|excluded|mustn't|shouldn't|do not|doesn't)\b", quote, re.I
+        ):
+            continue
+        label = _clean(item.title)
+        label = re.sub(r"^(?:explicit exclusion|conflict):\s*", "", label, flags=re.I)
+        output.append(f"{label} is excluded from the requested scope.")
+    return _dedupe(output)
+
+
+def _is_planning_only(item: Requirement) -> bool:
+    text = f"{item.title} {item.description}".casefold()
+    return item.category in {RequirementCategory.TIMELINE, RequirementCategory.BUDGET} or any(
+        term in text for term in ("ready soon", "ready quickly", "deadline", "target date", "timeframe")
     )
 
 
-def _is_explicitly_excluded(requirement: Requirement) -> bool:
-    if requirement.verification_outcome is not VerificationOutcome.CONTRADICTED:
-        return False
-    quote = (requirement.evidence_quote or "").casefold()
-    return bool(re.search(r"\b(no|not|never|mustn't|shouldn't|do not|doesn't|without|exclude)\b", quote))
+def _clean(value: str) -> str:
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"^(?:hi|hello|hey)[,!\s]+", "", value, flags=re.I)
+    value = re.sub(r"^(?:i need|we need|i want|we want)\s+", "", value, flags=re.I)
+    return value[:600]
 
 
-def _is_technical_missing(requirement: Requirement) -> bool:
-    if requirement.category is not RequirementCategory.MISSING_INFORMATION:
-        return False
-    label = f"{requirement.title} {requirement.description}".casefold()
-    return any(term in label for term in ("provider", "payment", "integration", "platform", "database", "hosting", "api"))
+def _numbered(items: list[Requirement], prefix: str) -> str:
+    return "\n".join(f"{prefix}-{index:02d} — {_clean(item.description)}" for index, item in enumerate(items, 1))
 
 
-def _requirement_line(requirement: Requirement | None) -> str:
-    if requirement is None:
-        return ""
-    return _format_requirement(requirement)
+def _bullets(items: list[Requirement]) -> str:
+    return "\n".join(f"- {_clean(item.description)}" for item in items)
 
 
-def _lines(requirements: list[Requirement]) -> str:
-    return "\n".join(f"- {_format_requirement(item)}" for item in requirements)
+def _role_name(value: str) -> str | None:
+    match = re.search(r"\b(customers?|users?|administrators?|admins?|staff|sellers?|buyers?)\b", value, re.I)
+    return match.group(0).title() if match else None
 
 
-def _section(title: str, requirements: list[Requirement]) -> str:
-    if not requirements:
-        return ""
-    return f"\n{title}:\n" + "\n".join(f"- {_format_requirement(item)}" for item in requirements)
-
-
-def _format_requirement(requirement: Requirement) -> str:
-    state = (
-        "Confirmed / supported"
-        if _is_supported(requirement)
-        else f"{requirement.status.value.replace('_', ' ').title()} / {requirement.verification_outcome.value.replace('_', ' ')}"
-    )
-    line = f"[{state}; {requirement.id}] {requirement.description}"
-    if requirement.needs_human_review:
-        line += " [human review needed]"
-    if requirement.evidence_quote:
-        line += f" Source: “{requirement.evidence_quote}”"
-    return line
-
-
-def _planned_value(
-    requirements: list[Requirement], category: RequirementCategory, source: str
-) -> str:
-    matching = [r for r in requirements if r.category is category]
-    confirmed = next((r for r in matching if _is_supported(r)), None)
-    if confirmed and confirmed.evidence_quote and confirmed.evidence_quote in source:
-        return confirmed.evidence_quote
-    unclear = next((r for r in matching if r.status is RequirementStatus.UNCLEAR and r.evidence_quote), None)
-    if unclear:
-        return f"Client wording: “{unclear.evidence_quote}” Target {category.value}: {TO_BE_CONFIRMED}"
-    return TO_BE_CONFIRMED
-
-
-def _unique(requirements: list[Requirement]) -> list[Requirement]:
+def _unique_items(items: list[Requirement]) -> list[Requirement]:
     output = []
     seen = set()
-    for item in requirements:
-        quote = " ".join((item.evidence_quote or "").casefold().split())
-        key = quote or f"{item.category}:{' '.join(item.title.casefold().split())}"
-        if key not in seen:
+    for item in items:
+        key = _normalize(item.description)
+        if key and key not in seen:
             seen.add(key)
             output.append(item)
     return output
 
 
-def _is_planning_only(requirement: Requirement) -> bool:
-    text = f"{requirement.title} {requirement.description}".casefold()
-    return requirement.status is not RequirementStatus.CONFIRMED and any(
-        term in text for term in ("ready soon", "ready quickly", "deadline", "target date", "timeframe")
-    )
+def _dedupe_deliverables(items: list[Deliverable]) -> list[Deliverable]:
+    output, seen = [], set()
+    for item in items:
+        key = _normalize(item.title)
+        if key and key not in seen:
+            seen.add(key)
+            output.append(item)
+    return output
+
+
+def _dedupe(lines: list[str]) -> list[str]:
+    output, seen = [], set()
+    for line in lines:
+        key = _normalize(line)
+        if key and key not in seen:
+            seen.add(key)
+            output.append(line)
+    return output
+
+
+def _normalize(value: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", value.casefold()).split())
+
+
+def _planned_value(requirements: list[Requirement], category: RequirementCategory, source: str) -> str:
+    for item in requirements:
+        if item.category is category and _is_supported(item) and item.evidence_quote:
+            match = re.search(re.escape(item.evidence_quote), source, re.I)
+            if match:
+                return _clean(match.group(0))
+    return TO_BE_CONFIRMED

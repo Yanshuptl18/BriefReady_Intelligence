@@ -25,6 +25,7 @@ from app.providers.gemini_provider import GeminiTextGenerator
 from app.services.extraction_service import extract_with_provider, local_fallback_extract
 from app.services.evidence_verification_service import verify_requirements
 from app.services.scope_output_service import generate_scope_outputs
+from app.services.contradiction_service import detect_contradictions, reconcile_conflicts
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +174,10 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                 response = _response_from_extraction(
                     request, extracted, analysis_id, ExecutionMode.AI, None
                 )
+                _guard_unresolved_budget(response.requirements, request.original_text)
+                response.requirements = reconcile_conflicts(
+                    response.requirements, detect_contradictions(request.original_text)
+                )
                 verification = verify_requirements(
                     original_text=request.original_text,
                     domain=request.domain,
@@ -254,6 +259,10 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
             response = _response_from_extraction(
                 request, extracted, analysis_id, ExecutionMode.FALLBACK, warning
             )
+            _guard_unresolved_budget(response.requirements, request.original_text)
+            response.requirements = reconcile_conflicts(
+                response.requirements, detect_contradictions(request.original_text)
+            )
             verification = verify_requirements(
                 original_text=request.original_text,
                 domain=request.domain,
@@ -314,8 +323,7 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
         if fact.evidence_quote and (fact.evidence_quote, category) not in known_pairs:
             candidate_rows.append(
                 (f"{category.value.replace('_', ' ').title()}: {fact.value[:110]}", fact.value,
-                 category, RequirementStatus.UNCLEAR if category is RequirementCategory.UNCLEAR
-                 else RequirementStatus.CONFIRMED, fact.evidence_quote)
+                 category, _fact_status(category, fact.value, request.original_text), fact.evidence_quote)
             )
             known_pairs.add((fact.evidence_quote, category))
 
@@ -381,6 +389,58 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
         project_brief=ProjectBrief(),
         summary=summary,
     )
+
+
+def _fact_status(category: RequirementCategory, value: str, original_text: str) -> RequirementStatus:
+    if category is RequirementCategory.UNCLEAR:
+        return RequirementStatus.UNCLEAR
+    if category is RequirementCategory.BUDGET:
+        amount_present = re.search(
+            r"(?:[$₹]\s?\d|\b(?:USD|INR)\b|\b\d[\d,.]*\s*(?:dollars?|rupees?|k|thousand))",
+            original_text,
+            re.I,
+        )
+        unresolved = re.search(
+            r"\b(?:not finalized|not finalised|undecided|not decided|not determined|to be confirmed|not finalized yet)\b",
+            original_text,
+            re.I,
+        )
+        if not amount_present or unresolved:
+            return RequirementStatus.UNCLEAR
+    return RequirementStatus.CONFIRMED
+
+
+def _guard_unresolved_budget(requirements: list[Requirement], original_text: str) -> None:
+    if not re.search(
+        r"\b(?:budget|cost)\b.{0,60}\b(?:not finalized|not finalised|undecided|not decided|not determined|to be confirmed)\b",
+        original_text,
+        re.I,
+    ):
+        return
+    for index, item in enumerate(requirements):
+        if item.category is RequirementCategory.BUDGET:
+            requirements[index] = item.model_copy(update={
+                "status": RequirementStatus.UNCLEAR,
+                "verification_outcome": VerificationOutcome.PARTIALLY_SUPPORTED,
+                "verification_explanation": "The request says the budget is not finalized, so it is not an agreed amount.",
+                "needs_human_review": True,
+            })
+    if not any(
+        item.category is RequirementCategory.MISSING_INFORMATION
+        and "budget" in f"{item.title} {item.description}".casefold()
+        for item in requirements
+    ):
+        requirements.append(Requirement(
+            id="missing-budget-range",
+            title="Missing information: Budget range",
+            description="The budget range has not been finalized.",
+            category=RequirementCategory.MISSING_INFORMATION,
+            status=RequirementStatus.MISSING,
+            evidence_quote=None,
+            verification_outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+            verification_explanation="The request explicitly says the budget is undecided.",
+            needs_human_review=True,
+        ))
 
 
 def _fallback_warning(category: str | None) -> str:

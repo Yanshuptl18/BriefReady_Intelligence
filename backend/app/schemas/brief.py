@@ -8,6 +8,7 @@ class ProjectBrief(APIModel):
     objectives: str = TO_BE_CONFIRMED
     functional_requirements: str = TO_BE_CONFIRMED
     non_functional_requirements: str = TO_BE_CONFIRMED
+    user_roles_responsibilities: str = TO_BE_CONFIRMED
     technical_considerations: str = TO_BE_CONFIRMED
     deliverables: str = TO_BE_CONFIRMED
     timeline: str = TO_BE_CONFIRMED

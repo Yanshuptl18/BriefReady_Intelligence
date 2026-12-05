@@ -177,12 +177,12 @@ def test_brief_preserves_statuses_quotes_scope_boundaries_and_missing_values():
     deliverables = generate_deliverables(requirements)
     brief = build_project_brief(source, requirements, deliverables, questions)
 
-    assert "Confirmed / supported; catalog" in brief.functional_requirements
-    assert "Unclear or missing scope" in brief.functional_requirements
-    assert "payment" in brief.functional_requirements.lower()
+    assert "FR-01" in brief.functional_requirements
+    assert "Confirmed / supported" not in brief.functional_requirements
+    assert "Source:" not in brief.functional_requirements
     assert "To be confirmed" in brief.timeline
     assert brief.budget == "To be confirmed."
-    assert "No additional assumptions" in brief.assumptions
+    assert "No client-approved assumptions" in brief.assumptions
     assert "payment provider" in brief.open_questions.lower()
     assert "GPS" not in brief.technical_considerations
 
@@ -199,7 +199,8 @@ def test_brief_excludes_only_explicitly_contradicted_items_from_agreed_scope():
     )
     brief = build_project_brief(source, [excluded], [], [])
     assert "Confirmed / supported" not in brief.functional_requirements
-    assert "Explicitly excluded by the request" in brief.functional_requirements
+    assert "Explicit exclusions" in brief.functional_requirements
+    assert "GPS feature is excluded" in brief.functional_requirements
 
 
 def test_scope_generation_uses_one_batched_call_and_only_verified_context():

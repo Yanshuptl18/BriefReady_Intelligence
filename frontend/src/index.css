@@ -239,10 +239,10 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .brief-heading { align-items: start; margin-bottom: 17px; }
 .brief-heading h3 { font-size: 20px; }
 .brief-draft-tag { margin-top: 3px; color: #56645e; border-color: #e0e7e3; background: #f4f6f4; font-size: 8px; }
-.brief-content { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #edf1ee; border-left: 1px solid #edf1ee; }
-.brief-field { min-height: 98px; padding: 13px 15px; border-right: 1px solid #edf1ee; border-bottom: 1px solid #edf1ee; }
-.brief-field h4 { margin: 0 0 7px; color: #56645e; font-size: 9px; font-weight: 750; letter-spacing: .3px; text-transform: uppercase; }
-.brief-field p { margin: 0; color: #34443c; font-size: 10px; line-height: 1.65; white-space: pre-line; }
+.brief-content { display: grid; grid-template-columns: 1fr; border-top: 1px solid #e5ebe7; }
+.brief-field { min-height: 0; padding: 15px 4px; border-bottom: 1px solid #e5ebe7; }
+.brief-field h4 { margin: 0 0 7px; color: #285c49; font-size: 10px; font-weight: 750; letter-spacing: .2px; }
+.brief-field p { max-width: 82ch; margin: 0; color: #34443c; font-size: 13px; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
 .brief-editor { padding: 14px 0 0; border-top: 1px solid #edf1ee; }
 .editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .editor-field { display: grid; align-content: start; gap: 6px; color: #66746c; font-size: 9px; font-weight: 700; }

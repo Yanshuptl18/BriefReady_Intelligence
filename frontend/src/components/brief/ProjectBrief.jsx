@@ -4,14 +4,18 @@ import { exportBriefPdf } from '../../utils/exportBriefPdf.js'
 import Button from '../common/Button.jsx'
 
 function sameBrief(left, right) {
-  return BRIEF_FIELDS.every(({ key }) => String(left?.[key] ?? '') === String(right?.[key] ?? ''))
+  return BRIEF_FIELDS.every(({ key }) => String(left?.[key] ?? 'To be confirmed.') === String(right?.[key] ?? 'To be confirmed.'))
+}
+
+function completeBrief(brief) {
+  return Object.fromEntries(BRIEF_FIELDS.map(({ key }) => [key, String(brief?.[key] ?? 'To be confirmed.')]))
 }
 
 export default function ProjectBrief({
   brief, originalBrief, domain, executionMode, onSaveBrief, onStartNew, onDirtyChange,
 }) {
-  const [savedBrief, setSavedBrief] = useState(brief)
-  const [draft, setDraft] = useState(brief)
+  const [savedBrief, setSavedBrief] = useState(() => completeBrief(brief))
+  const [draft, setDraft] = useState(() => completeBrief(brief))
   const [editing, setEditing] = useState(false)
   const [copyFeedback, setCopyFeedback] = useState('')
   const [manualCopyText, setManualCopyText] = useState('')
@@ -23,8 +27,9 @@ export default function ProjectBrief({
   )
 
   useEffect(() => {
-    setSavedBrief(brief)
-    setDraft(brief)
+    const completed = completeBrief(brief)
+    setSavedBrief(completed)
+    setDraft(completed)
     setEditing(false)
     setValidationError('')
   }, [brief])
@@ -62,7 +67,7 @@ export default function ProjectBrief({
 
   function resetBrief() {
     if (hasLocalChanges && !window.confirm('Discard your local brief edits and restore the generated version?')) return
-    const generated = { ...originalBrief }
+    const generated = completeBrief(originalBrief)
     setSavedBrief(generated)
     setDraft(generated)
     onSaveBrief(generated)
@@ -86,7 +91,7 @@ export default function ProjectBrief({
 
   async function downloadPdf() {
     try {
-      const filename = await exportBriefPdf(current, { domain, executionMode })
+      const filename = await exportBriefPdf(savedBrief, { domain, executionMode })
       setCopyFeedback(`PDF downloaded: ${filename}`)
     } catch {
       setCopyFeedback('The PDF could not be generated in this browser. You can still copy the brief text.')
@@ -96,7 +101,7 @@ export default function ProjectBrief({
   return (
     <section className="brief-panel" aria-labelledby="brief-title">
       <div className="brief-heading">
-        <div><p className="eyebrow">HUMAN-REVIEWED DRAFT</p><h3 id="brief-title">Project brief</h3><p>Edit this copy in your browser. Backend results stay unchanged.</p></div>
+        <div><p className="eyebrow">HUMAN-REVIEWED DRAFT</p><h3 id="brief-title">Project Brief</h3><p>Human-reviewed draft — ready for refinement. Edit this copy in your browser; the analysis response stays unchanged.</p></div>
         <span className="brief-draft-tag">{executionModeLabel(executionMode)} · DRAFT</span>
       </div>
       {editing ? (

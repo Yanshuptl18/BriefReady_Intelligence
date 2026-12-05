@@ -5,7 +5,7 @@
 BriefReady Intelligence turns an informal project request into a structured, evidence-backed brief. It extracts candidate requirements, shows which client words support them, flags uncertainty, suggests questions, and gives the team a checklist and editable project brief to review.
 
 Repository: [github.com/Yanshuptl18/BriefReady_Intelligence](https://github.com/Yanshuptl18/BriefReady_Intelligence)
-Live application: **Not deployed yet.** Add the Vercel URL here after deployment.
+Production frontend: [brief-ready-intelligence.vercel.app](https://brief-ready-intelligence.vercel.app) · Production backend health: [briefready-intelligence-api.onrender.com/api/v1/health](https://briefready-intelligence-api.onrender.com/api/v1/health)
 
 ## Problem and solution
 
@@ -165,11 +165,11 @@ npm run test:e2e
 
 The E2E suite starts an isolated local FastAPI service with Gemini credentials blank and fallback forced. It checks UI modes, error handling, brief editing and PDF output, no-key API flow, health, CORS, invalid/oversized input, keyboard focus, accessibility, five viewport widths, and fallback timing. GitHub Actions runs the backend suite on Ubuntu and the frontend tests/build/browser suite.
 
-Latest local results: 79 backend service tests plus 2 direct demo tests passed; 18 frontend unit tests passed; 20 E2E tests passed; production build passed. Sixteen backend TestClient HTTP tests could not run in the local Python 3.14 Windows environment because the test harness stalled during asyncio socket-pair startup. The same health and analysis routes were exercised successfully through a real local Uvicorn HTTP server. Remote CI has not run yet.
+Latest local verification: 95 backend service/provider/schema/evidence tests passed; 18 frontend unit tests passed; all 22 Playwright tests passed; the Vite production build passed. The backend pytest run excluded `test_analysis_api.py` and `test_health.py` because their Windows Python 3.14 TestClient setup stalls during asyncio socket-pair startup. Playwright exercised health, CORS, validation, no-key analysis, the clothing-store workflow, and contradiction handling over a real local Uvicorn server. The tests use mocked Gemini responses; no live provider call was made. Remote CI was not run as part of this local change.
 
 ## Deployment (brief)
 
-Deployment is prepared but not performed. For Render, use the root `render.yaml` Blueprint (Python Web Service, root `backend`, health check `/api/v1/health`). For Vercel, import the repository with root `frontend`, Vite build command `npm run build`, output `dist`, and Production `VITE_API_BASE_URL` set to the Render origin. After Vercel assigns the production URL, add that exact origin to Render's `FRONTEND_ALLOWED_ORIGINS` and redeploy the backend. Add Gemini credentials only through the Render backend environment. Free services may sleep or have quotas; Render documents a 15-minute idle spin-down and Vercel Hobby is for personal, non-commercial use ([Render limits](https://render.com/docs/free), [Vercel Hobby](https://vercel.com/docs/plans/hobby)).
+The production services are hosted on Vercel and Render at the links above. To publish code changes, push the reviewed branch to the GitHub repository and let the existing Vercel and Render projects build from their configured branch. Confirm the Vercel production build uses `VITE_API_BASE_URL=https://briefready-intelligence-api.onrender.com`, and that Render's `FRONTEND_ALLOWED_ORIGINS` includes `https://brief-ready-intelligence.vercel.app` plus any required preview origin. Keep Gemini credentials only in Render's backend environment. Check `/api/v1/health` after the backend redeploy. Free services may sleep or have quotas; Render documents a 15-minute idle spin-down and Vercel Hobby is for personal, non-commercial use ([Render limits](https://render.com/docs/free), [Vercel Hobby](https://vercel.com/docs/plans/hobby)).
 
 ## Known limitations
 
@@ -179,4 +179,4 @@ Deployment is prepared but not performed. For Render, use the root `render.yaml`
 - Brief edits and checklist progress are temporary browser state.
 - Gemini free quotas and hosting free tiers have limits; uptime and cold-start timing are not guaranteed.
 - No authentication, database, saved projects, review history, or multi-user workspace is implemented.
-- No public deployment or production URL has been tested yet.
+- The production URLs are documented above, but a live Gemini request was not performed during local verification.

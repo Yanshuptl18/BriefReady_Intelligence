@@ -58,6 +58,18 @@ def _question_for(requirement: Requirement) -> tuple[str, str]:
     topic = _topic(requirement)
     category = requirement.category
     text = f"{requirement.title} {requirement.description}".casefold()
+    if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
+        if "deadline" in text or category is RequirementCategory.TIMELINE:
+            return "Which project completion date should the team plan against?", "The agreed project deadline."
+        if "website access" in text or "public" in text or "member" in text:
+            return "Should the website be publicly accessible to everyone, or restricted to approved members only?", "The intended access policy."
+        if "authentication" in text or "sign in" in text or "login" in text:
+            return "Should users have to sign in, or should they be able to use the application without authentication?", "The intended authentication policy."
+        if "platform" in text or "mobile-only" in text or "desktop-only" in text:
+            return "Should the application support mobile devices only, or desktop devices only?", "The supported target platform."
+        if "payment" in text:
+            return "Should the project accept cash only, or card payments only?", "The accepted payment method."
+        return f"The request gives conflicting direction about {topic}. Which direction should we follow?", f"The preferred direction for {topic}."
     if category is RequirementCategory.TIMELINE or any(word in text for word in ("deadline", "launch date", "target date", "timeframe")):
         return "What launch date or target timeframe should we plan for?", "A target date or planning timeframe."
     if category is RequirementCategory.BUDGET or "budget" in text:
@@ -67,8 +79,6 @@ def _question_for(requirement: Requirement) -> tuple[str, str]:
             "Which payment provider would you prefer, or would you like us to recommend suitable options?",
             "A provider choice or permission to recommend options.",
         )
-    if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
-        return f"The request gives conflicting direction about {topic}. Which direction should we follow?", f"The preferred direction for {topic}."
     if requirement.status is RequirementStatus.MISSING:
         return f"What should we use or decide for {topic}?", f"The missing {topic} decision or specification."
     return f"Could you clarify what you expect for {topic}?", f"The intended scope or acceptance criteria for {topic}."
@@ -94,6 +104,8 @@ def _reason(requirement: Requirement) -> str:
 
 def _priority(requirement: Requirement, requirements: list[Requirement]) -> QuestionPriority:
     title = f"{requirement.title} {requirement.description}".casefold()
+    if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
+        return QuestionPriority.BLOCKING
     if requirement.status is RequirementStatus.MISSING and requirement.category is RequirementCategory.INTEGRATION:
         return QuestionPriority.BLOCKING
     if requirement.status is RequirementStatus.MISSING and "provider" in title:
@@ -159,6 +171,16 @@ def _specificity(requirement: Requirement) -> int:
 
 def _group_key(requirement: Requirement) -> str | None:
     text = f"{requirement.title} {requirement.description}".casefold()
+    if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
+        for key, markers in {
+            "website access": ("website access", "public", "member"),
+            "authentication": ("authentication", "sign in", "login"),
+            "target platform": ("platform", "mobile-only", "desktop-only"),
+            "payment method": ("payment", "cash", "card"),
+        }.items():
+            if any(marker in text for marker in markers):
+                return f"conflict:{key}"
+        return f"conflict:{requirement.category}"
     if requirement.category is RequirementCategory.TIMELINE or any(term in text for term in ("deadline", "target date", "timeframe")):
         return "planning:timeline"
     if requirement.category is RequirementCategory.BUDGET or "budget" in text:

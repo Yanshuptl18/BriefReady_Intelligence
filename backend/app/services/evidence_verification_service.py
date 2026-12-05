@@ -88,6 +88,14 @@ def verify_requirements(
     semantic_candidates: list[Requirement] = []
 
     for requirement in requirements:
+        if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
+            match = match_evidence_quote(original_text, requirement.evidence_quote)
+            source_quote = source_substring(original_text, match)
+            if source_quote is not None:
+                matched[requirement.id] = (requirement.model_copy(update={"evidence_quote": source_quote}), source_quote)
+            else:
+                matched[requirement.id] = (_unmatched_result(requirement), None)
+            continue
         if requirement.status is RequirementStatus.MISSING:
             matched[requirement.id] = (_missing_result(requirement), None)
             continue

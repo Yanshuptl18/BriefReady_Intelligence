@@ -47,7 +47,7 @@ test('completes API-backed review and labels AI, fallback, and demo responses ac
   await expect(page.getByText('No verified supporting quote is available for this requirement.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Questions to ask' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Deliverables checklist' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Project brief', exact: true })).toBeVisible()
+  await expect(page.locator('#brief-title')).toHaveText('Project Brief')
 
   const fallback = { ...analysisResponse, execution_mode: 'fallback', mode_warning: 'Gemini quota is unavailable; deterministic fallback was used.' }
   await page.getByRole('button', { name: /Start new analysis/ }).first().click()
@@ -153,8 +153,8 @@ test('submits to a real local FastAPI process in fallback mode without credentia
   await analyze(page, 'I need a website ready soon. Customers should be able to browse the menu. Budget is $5,000.')
   await expect(page.getByText('Local fallback', { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/fallback/i).first()).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Project brief', exact: true })).toBeVisible()
-  await expect(page.locator('.brief-field').nth(7).locator('p')).toContainText('$5,000')
+  await expect(page.locator('#brief-title')).toHaveText('Project Brief')
+  await expect(page.locator('.brief-field').filter({ has: page.getByRole('heading', { name: 'Budget' }) }).locator('p')).toContainText('$5,000')
 })
 
 test('has no critical or serious accessibility violations on input and results screens', async ({ page }) => {
@@ -194,7 +194,7 @@ for (const width of [1440, 1280, 768, 390, 360]) {
       document: document.documentElement.scrollWidth,
     }))
     expect(dimensions.document, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(dimensions.viewport)
-    await expect(page.getByRole('heading', { name: 'Project brief', exact: true })).toBeVisible()
+    await expect(page.locator('#brief-title')).toHaveText('Project Brief')
     await expect(page.getByRole('button', { name: /Download PDF/ })).toBeVisible()
   })
 }

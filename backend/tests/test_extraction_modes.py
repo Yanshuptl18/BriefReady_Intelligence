@@ -103,13 +103,14 @@ def test_invalid_json_missing_fields_and_unsupported_enums_are_rejected(output):
         )
 
 
-def test_model_evidence_must_be_an_exact_source_substring():
+def test_invalid_model_evidence_is_rejected_at_item_level_without_losing_candidate():
     output = valid_output()
     output["requirements"][0]["evidence_quote"] = "We need an Android app."
-    with pytest.raises(ValueError, match="evidence"):
-        extract_with_provider(
-            REQUEST, MockTextGenerator(output), max_input_chars=12_000, max_output_tokens=512
-        )
+    result = extract_with_provider(
+        REQUEST, MockTextGenerator(output), max_input_chars=12_000, max_output_tokens=512
+    )
+    assert result.requirements[0].evidence_quote is None
+    assert result.requirements[0].status.value == "unclear"
 
 
 def test_local_fallback_extracts_source_and_marks_missing_specs():

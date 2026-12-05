@@ -16,13 +16,13 @@ test('CORS allows the configured frontend origin without wildcard or credentials
   const response = await request.fetch(`${backendUrl}/api/v1/analyze`, {
     method: 'OPTIONS',
     headers: {
-      Origin: 'https://briefready-example.vercel.app',
+      Origin: 'https://brief-ready-intelligence.vercel.app',
       'Access-Control-Request-Method': 'POST',
       'Access-Control-Request-Headers': 'content-type',
     },
   })
   expect(response.status()).toBe(200)
-  expect(response.headers()['access-control-allow-origin']).toBe('https://briefready-example.vercel.app')
+  expect(response.headers()['access-control-allow-origin']).toBe('https://brief-ready-intelligence.vercel.app')
   expect(response.headers()['access-control-allow-origin']).not.toBe('*')
   expect(response.headers()).not.toHaveProperty('access-control-allow-credentials')
 })
@@ -66,4 +66,46 @@ test('real analyze endpoint completes with deterministic fallback and no API key
   expect(body.execution_mode).toBe('fallback')
   expect(body.demo_mode).toBe(false)
   expect(body.project_brief).toHaveProperty('project_overview')
+})
+
+test('clothing-store workflow returns distinct grounded requirements and unresolved provider and budget', async ({ request }) => {
+  const response = await request.post(`${backendUrl}/api/v1/analyze`, {
+    data: {
+      original_text: 'Hi, I need a web application for my small online clothing business. Customers should be able to create accounts, browse products, add items to a cart, and place orders. I also need payment integration. The website should work well on mobile devices. I want an admin dashboard where I can manage products and orders. I would like it completed within two months. My budget is not finalized yet.',
+      domain: 'web_development',
+    },
+  })
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  expect(body.execution_mode).toBe('fallback')
+  const details = body.requirements.map((item) => `${item.title} ${item.description}`).join(' ').toLowerCase()
+  expect(details).toContain('create accounts')
+  expect(details).toContain('browse products')
+  expect(details).toContain('items to a cart')
+  expect(details).toContain('place orders')
+  expect(details).toContain('payment integration')
+  expect(details).toContain('mobile devices')
+  expect(details).toContain('admin dashboard')
+  expect(details).toContain('two months')
+  expect(body.clarification_questions.some((item) => /payment provider/i.test(item.question))).toBe(true)
+  expect(body.clarification_questions.some((item) => /budget/i.test(item.question))).toBe(true)
+  expect(body.requirements.some((item) => item.category === 'budget' && item.status === 'confirmed')).toBe(false)
+  expect(JSON.stringify(body).toLowerCase()).not.toContain('stripe')
+})
+
+test('contradictory access request preserves both sides and asks a blocking question', async ({ request }) => {
+  const response = await request.post(`${backendUrl}/api/v1/analyze`, {
+    data: {
+      original_text: 'The website must be completely public, but only approved members can access any page.',
+      domain: 'web_development',
+    },
+  })
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  const conflicts = body.requirements.filter((item) => item.verification_outcome === 'contradicted')
+  expect(conflicts).toHaveLength(2)
+  expect(conflicts.every((item) => item.status === 'unclear' && item.needs_human_review)).toBe(true)
+  expect(conflicts.some((item) => item.evidence_quote.includes('completely public'))).toBe(true)
+  expect(conflicts.some((item) => item.evidence_quote.includes('approved members'))).toBe(true)
+  expect(body.clarification_questions.some((item) => item.priority === 'blocking' && /publicly accessible/i.test(item.question))).toBe(true)
 })

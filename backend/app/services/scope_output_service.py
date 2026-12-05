@@ -147,11 +147,7 @@ def _apply_brief_draft(local, draft, requirements):
             continue
         if not _text_uses_only_requirement_terms(text, selected):
             continue
-        quotes = [item.evidence_quote for item in selected if item.evidence_quote]
-        source_note = "; ".join(f"{item.id}: “{item.evidence_quote}”" for item in selected if item.evidence_quote)
-        if not source_note:
-            continue
-        updates[field] = f"{text} [Supported by {', '.join(refs)}. Source: {source_note}]"
+        updates[field] = text
     # Timeline/budget must remain To be confirmed unless a directly verified fact exists.
     return local.model_copy(update=updates)
 

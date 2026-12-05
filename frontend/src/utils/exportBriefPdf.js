@@ -23,9 +23,10 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', d
       doc.text('Project brief', margin, 23)
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(9)
+      doc.text('Human-reviewed draft', margin, 28)
       const metadata = [domain, executionModeLabel(executionMode), date.toLocaleDateString()].filter(Boolean).join('  |  ')
-      doc.text(pdfText(metadata), margin, 30)
-      y = 45
+      doc.text(pdfText(metadata), margin, 33)
+      y = 49
     } else {
       y = 27
     }
