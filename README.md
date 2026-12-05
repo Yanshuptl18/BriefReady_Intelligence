@@ -47,8 +47,11 @@ National_Hackthon/
 ├── .env.example
 ├── .gitignore
 ├── .github/workflows/ci.yml  # Backend, frontend, and browser CI
+├── render.yaml               # Render FastAPI Web Service configuration
 ├── BASELINE_REPORT.md
+├── DEPLOYMENT_GUIDE.md
 ├── EVALUATION_GUIDE.md
+├── SUBMISSION_GUIDE.md
 ├── pytest.ini
 ├── main_refined.tex           # Original proposal source (unchanged)
 └── BriefReady_Round1_Proposal_202311088.pdf  # Original proposal (unchanged)
@@ -112,7 +115,7 @@ FastAPI docs are available at `http://127.0.0.1:8000/docs` and OpenAPI JSON at `
 
 1. Follow the [Gemini API key guide](https://ai.google.dev/gemini-api/docs/api-key) to create a key in Google AI Studio, then put it only in `backend/.env` as `GEMINI_API_KEY=...`.
 2. List model IDs available to that key: `python backend/scripts/list_gemini_models.py`. The script prints only IDs that support text generation and does not make a generation call.
-3. Set `GEMINI_MODEL` to one of the listed IDs, then use `ANALYSIS_MODE=auto` (or `ai`) and `LLM_ENABLED=true`.
+3. The deployment template retains the requested `GEMINI_MODEL=gemini-3.5-flash-lite`; verify that ID is listed for your API key with the script before enabling AI. Then use `ANALYSIS_MODE=auto` (or `ai`) and `LLM_ENABLED=true`.
 
 The backend makes one structured extraction call, at most one batched semantic verification call when interpretation is needed, and one batched Phase 6 scope-generation call when the AI workflow remains healthy. Phase 6 sends the compact verified requirement set rather than resending the full client message. Each provider call has at most one bounded retry by default for transient failures. It also uses a 12,000-character default AI input cap, bounded output tokens, a 20-second timeout, jittered backoff, and bounded `Retry-After` handling. If Gemini is missing, rate-limited, unavailable, slow, or returns invalid output, local extraction, exact-quote checks, clarification templates, the checklist, and the brief preserve the workflow. Fallback can miss context and is not as semantically accurate as LLM extraction. Uncertain claims are marked for human review. Use `ANALYSIS_MODE=fallback` to run without a key. Tests use mocked providers and need no account or network.
 
@@ -147,6 +150,12 @@ Frontend tests mock the API and PDF save operation; they do not need a Gemini ac
 The Playwright suite exercises UI modes, errors, editing, clipboard, real PDF output, a no-key FastAPI fallback workflow, keyboard focus, Axe accessibility checks, five viewport sizes, and fallback response timing at three request sizes. It starts a local backend with Gemini disabled. Install the browser once with `npx playwright install chromium`, then run `npm run test:e2e` in `frontend`.
 
 The CI workflow in `.github/workflows/ci.yml` runs the complete backend suite on Ubuntu/Python 3.12 plus frontend tests, build, and Playwright. See [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md) for a judge walkthrough and [BASELINE_REPORT.md](BASELINE_REPORT.md) for the Phase 8 baseline, final results, and local TestClient limitation.
+
+## Production deployment preparation
+
+The repository is prepared for a manually initiated Vercel frontend and Render FastAPI backend deployment. `render.yaml` defines the backend service; configure the Vercel `VITE_API_BASE_URL` and update Render's `FRONTEND_ALLOWED_ORIGINS` to the exact production origin after Vercel assigns it. No public deployment has been performed. Follow [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and keep Gemini credentials only in Render's backend environment. The default mode falls back locally without a key; demo mode is available for labeled demonstration output.
+
+For the actual project story, architecture, limitations, test status, and judging steps, see [SUBMISSION_GUIDE.md](SUBMISSION_GUIDE.md). The public live URL is pending manual deployment.
 
 ## Backend checks
 

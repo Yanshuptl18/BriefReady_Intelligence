@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: briefready-intelligence-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: APP_NAME
+        value: BriefReady Intelligence
+      - key: APP_VERSION
+        value: 0.1.0
+      - key: DEBUG
+        value: "false"
+      - key: API_PREFIX
+        value: /api/v1
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ANALYSIS_MODE
+        value: auto
+      - key: LLM_ENABLED
+        value: "true"
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LLM_FALLBACK_TO_MOCK
+        value: "true"
+      - key: LLM_TIMEOUT_SECONDS
+        value: "20"
+      - key: LLM_MAX_RETRIES
+        value: "1"
+      - key: LLM_MAX_BACKOFF_SECONDS
+        value: "8"
+      - key: LLM_MAX_INPUT_CHARS
+        value: "12000"
+      - key: LLM_MAX_OUTPUT_TOKENS
+        value: "3072"
+      - key: FRONTEND_ALLOWED_ORIGINS
+        value: http://localhost:5173,http://127.0.0.1:5173

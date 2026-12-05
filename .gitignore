@@ -13,6 +13,7 @@ docs/
 
 # Frontend
 node_modules/
+frontend/node_modules.phase9-held/
 dist/
 test-results/
 playwright-report/
