@@ -1,11 +1,12 @@
 import logging
+import json
 from types import SimpleNamespace
 
 import pytest
 
 from app.providers.base import ProviderRateLimited, ProviderTimeout, ProviderUnavailable
 from app.providers.mock_provider import MockTextGenerator
-from app.schemas.execution import ExecutionMode
+from app.schemas.execution import ExecutionMode, VerificationMode
 from app.schemas.request import AnalysisRequest
 from app.services import analysis_service
 from app.services.extraction_service import extract_with_provider, local_fallback_extract
@@ -113,12 +114,80 @@ def test_ai_success_returns_ai_mode_and_compatible_response(monkeypatch):
     response = analysis_service.analyze_request(REQUEST)
 
     assert response.execution_mode is ExecutionMode.AI
+    assert response.verification_mode is VerificationMode.DETERMINISTIC
     assert response.demo_mode is False
-    assert response.requirements[0].verification_outcome.value == "insufficient_evidence"
+    assert response.requirements[0].verification_outcome.value == "supported"
     assert any(item.category.value == "user_role" for item in response.requirements)
     assert response.clarification_questions == []
     assert response.project_brief.budget == "To be confirmed."
     assert mock.calls == 1
+
+
+def test_ai_analysis_batches_semantic_verification_once(monkeypatch):
+    monkeypatch.setattr(analysis_service, "settings", ai_settings())
+    output = valid_output()
+    output["requirements"][0]["details"] = "The mobile application includes product browsing."
+    source_quote = output["requirements"][0]["evidence_quote"]
+    semantic_response = {
+        "decisions": [
+            {
+                "requirement_id": "requirement-1",
+                "verification_outcome": "supported",
+                "verification_explanation": "The source explicitly asks for the mobile application.",
+                "supporting_quote": source_quote,
+                "confidence": 0.88,
+                "needs_human_review": False,
+            }
+        ]
+    }
+
+    class SequenceGenerator:
+        def __init__(self):
+            self.responses = [json.dumps(output), json.dumps(semantic_response)]
+            self.calls = 0
+
+        def generate_json(self, **_kwargs):
+            response = self.responses[self.calls]
+            self.calls += 1
+            return response
+
+    generator = SequenceGenerator()
+    monkeypatch.setattr(analysis_service, "GeminiTextGenerator", lambda **_kwargs: generator)
+    response = analysis_service.analyze_request(REQUEST)
+
+    assert response.execution_mode is ExecutionMode.AI
+    assert response.verification_mode is VerificationMode.SEMANTIC
+    assert response.requirements[0].verification_outcome.value == "supported"
+    assert response.requirements[0].evidence_quote == source_quote
+    assert generator.calls == 2  # One extraction call plus one batched verification call.
+
+
+def test_semantic_quota_failure_preserves_ai_extraction_and_marks_uncertainty(monkeypatch):
+    monkeypatch.setattr(analysis_service, "settings", ai_settings())
+    output = valid_output()
+    output["requirements"][0]["details"] = "The mobile application includes product browsing."
+
+    class FailsVerificationGenerator:
+        def __init__(self):
+            self.calls = 0
+
+        def generate_json(self, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return json.dumps(output)
+            raise ProviderRateLimited("private quota diagnostic")
+
+    generator = FailsVerificationGenerator()
+    monkeypatch.setattr(analysis_service, "GeminiTextGenerator", lambda **_kwargs: generator)
+    response = analysis_service.analyze_request(REQUEST)
+
+    assert response.execution_mode is ExecutionMode.AI
+    assert response.verification_mode is VerificationMode.DETERMINISTIC
+    assert response.requirements[0].verification_outcome.value == "insufficient_evidence"
+    assert response.requirements[0].status.value == "unclear"
+    assert response.requirements[0].needs_human_review is True
+    assert "semantic verifier" in response.mode_warning.lower()
+    assert "private quota diagnostic" not in response.mode_warning
 
 
 @pytest.mark.parametrize(

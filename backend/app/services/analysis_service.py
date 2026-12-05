@@ -1,6 +1,7 @@
 """Analysis orchestration and the clearly labeled static demonstration response."""
 
 import logging
+import re
 from time import perf_counter
 from uuid import uuid4
 
@@ -16,11 +17,13 @@ from app.schemas.requirement import (
     VerificationOutcome,
 )
 from app.schemas.response import AnalysisResponse
-from app.schemas.execution import ExecutionMode
+from app.schemas.execution import ExecutionMode, VerificationMode
+from app.schemas.requirement import EvidenceMatchType
 from app.core.config import settings
 from app.providers.base import ProviderFailure
 from app.providers.gemini_provider import GeminiTextGenerator
 from app.services.extraction_service import extract_with_provider, local_fallback_extract
+from app.services.evidence_verification_service import verify_requirements
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +35,13 @@ DEMO_SUMMARY = (
 
 def demo_analysis_response(request: AnalysisRequest) -> AnalysisResponse:
     """Return static sample data without sending text to an external provider."""
-    return AnalysisResponse(
+    response = AnalysisResponse(
         success=True,
         analysis_id="demo",
         domain=request.domain,
         demo_mode=True,
         execution_mode=ExecutionMode.DEMO,
+        verification_mode=VerificationMode.DEMO,
         mode_warning="Pre-authored demonstration data; this result is not based on the submitted message.",
         requirements=[
             Requirement(
@@ -119,6 +123,14 @@ def demo_analysis_response(request: AnalysisRequest) -> AnalysisResponse:
         ),
         summary=DEMO_SUMMARY,
     )
+    for requirement in response.requirements:
+        requirement.evidence_quote = None
+        requirement.evidence_match_type = EvidenceMatchType.NONE
+        requirement.verification_outcome = VerificationOutcome.INSUFFICIENT_EVIDENCE
+        requirement.verification_explanation = "Pre-authored demo data; not verified against this submitted message."
+        requirement.confidence = None
+        requirement.needs_human_review = True
+    return response
 
 
 def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
@@ -132,6 +144,7 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
         return response
 
     failure_category: str | None = None
+    generator = None
     ai_requested = configured_mode in {"auto", "ai"}
     use_ai = ai_requested and settings.llm_enabled
     if use_ai and settings.llm_provider == "gemini" and settings.gemini_api_key and settings.gemini_model:
@@ -153,7 +166,36 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                 response = _response_from_extraction(
                     request, extracted, analysis_id, ExecutionMode.AI, None
                 )
-                _log_analysis(analysis_id, "gemini", settings.gemini_model, "ai", started, "success")
+                verification = verify_requirements(
+                    original_text=request.original_text,
+                    domain=request.domain,
+                    requirements=response.requirements,
+                    generator=generator,
+                    max_output_tokens=settings.llm_max_output_tokens,
+                )
+                response.requirements = verification.requirements
+                response.verification_mode = verification.mode
+                if verification.failure_category:
+                    response.mode_warning = _verification_warning(verification.failure_category)
+                    response.summary = (
+                        (response.summary or "")
+                        + " Semantic verification was unavailable or bounded; uncertain candidates "
+                        "use deterministic quote checks and need human review."
+                    )
+                elif verification.mode in {VerificationMode.SEMANTIC, VerificationMode.HYBRID}:
+                    response.summary = (
+                        (response.summary or "")
+                        + " Independent semantic verification was applied; confidence values are estimates."
+                    )
+                else:
+                    response.summary = (
+                        (response.summary or "")
+                        + " Evidence quotes were checked deterministically; no semantic verifier call was needed."
+                    )
+                _log_analysis(
+                    analysis_id, "gemini", settings.gemini_model, "ai", started,
+                    "success" if not verification.failure_category else "verification_fallback",
+                )
                 return response
             except ProviderFailure as exc:
                 failure_category = exc.category
@@ -178,6 +220,16 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
             warning = _fallback_warning(failure_category)
             response = _response_from_extraction(
                 request, extracted, analysis_id, ExecutionMode.FALLBACK, warning
+            )
+            verification = verify_requirements(
+                original_text=request.original_text,
+                domain=request.domain,
+                requirements=response.requirements,
+            )
+            response.requirements = verification.requirements
+            response.verification_mode = verification.mode
+            response.summary = (response.summary or "") + (
+                " Evidence was checked with deterministic quote matching; semantic verification was not run."
             )
             provider_name = settings.llm_provider if use_ai else "none"
             _log_analysis(
@@ -252,7 +304,13 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
             verification_outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
             verification_explanation="A local or model extraction label; not independently verified.",
         )
-        for index, item in enumerate(extracted.missing_information, start=1)
+        for index, item in enumerate(
+            [
+                item for item in extracted.missing_information
+                if _is_relevant_missing_specification(item, request.original_text, request.domain)
+            ],
+            start=1,
+        )
     )
     requirements = requirements[:40]
     deliverables = [
@@ -303,6 +361,47 @@ def _fallback_warning(category: str | None) -> str:
         f"{reason}; local fallback was used. Fallback can miss context and is not as semantically "
         "accurate as an LLM. Review and edit the extracted candidates."
     )
+
+
+def _verification_warning(category: str) -> str:
+    reason = (
+        "The semantic verification input exceeded its safe batch limit"
+        if category == "input_limit"
+        else "The semantic verifier could not complete or validate its response"
+    )
+    return (
+        f"{reason}; deterministic quote checks were applied. Candidates that need interpretation "
+        "are marked for human review."
+    )
+
+
+def _is_relevant_missing_specification(item: str, original_text: str, domain: Domain) -> bool:
+    """Do not turn domain checklists into missing features without a source anchor."""
+    label = item.casefold()
+    source = original_text.casefold()
+    if any(term in label for term in ("budget", "cost", "price", "deadline", "timeline", "launch date")):
+        return True
+    source_anchors = {
+        "payment": r"\b(payment|payments|checkout|billing|gateway)\b",
+        "provider": r"\b(payment|payments|checkout|billing|gateway)\b",
+        "auth": r"\b(auth|authentication|login|log in|sign in|sign-in)\b",
+        "role": r"\b(user|customer|admin|administrator|staff|seller|buyer)\b",
+        "database": r"\b(database|store data|save data|records|persist|storage)\b",
+        "platform": r"\b(app|application|mobile|android|ios)\b",
+        "notification": r"\b(notification|alert|reminder)\b",
+        "offline": r"\boffline\b",
+        "gps": r"\b(gps|location)\b",
+        "data source": r"\b(data|dataset|model|analytics|ai|machine learning)\b",
+        "evaluation": r"\b(data|dataset|model|analytics|ai|machine learning|metric)\b",
+        "metric": r"\b(data|dataset|model|analytics|ai|machine learning|metric)\b",
+        "deployment": r"\b(deploy|deployment|host|hosting|production)\b",
+    }
+    anchors = [pattern for term, pattern in source_anchors.items() if term in label]
+    if anchors:
+        return any(re.search(pattern, source) for pattern in anchors)
+    if domain is Domain.AI_DATA_SCIENCE:
+        return bool(re.search(r"\b(ai|machine learning|data|model|analytics)\b", source))
+    return False
 
 
 def _log_analysis(

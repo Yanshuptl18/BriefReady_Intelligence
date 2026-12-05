@@ -68,6 +68,57 @@ def test_fallback_response_uses_only_allowed_requirement_and_question_values() -
     assert all(item["priority"] in allowed_priorities for item in body["clarification_questions"])
 
 
+def test_payment_integration_remains_confirmed_when_provider_spec_is_missing() -> None:
+    response = client.post(
+        "/api/v1/analyze",
+        json={
+            "original_text": "I need payment integration, but I haven't selected a payment provider.",
+            "domain": "web_development",
+        },
+    )
+    assert response.status_code == 200
+    requirements = response.json()["requirements"]
+    integration = next(item for item in requirements if item["category"] == "integration")
+    provider = next(item for item in requirements if "Payment provider" in item["title"])
+
+    assert integration["status"] == "confirmed"
+    assert integration["verification_outcome"] == "supported"
+    assert provider["status"] == "missing"
+    assert provider["verification_outcome"] == "insufficient_evidence"
+    assert provider["evidence_quote"] is None
+    assert provider["needs_human_review"] is True
+
+
+def test_domain_context_does_not_add_optional_authentication_or_gps_features() -> None:
+    web = client.post(
+        "/api/v1/analyze",
+        json={"original_text": "I need a simple website.", "domain": "web_development"},
+    ).json()
+    mobile = client.post(
+        "/api/v1/analyze",
+        json={"original_text": "I need a mobile app for customers.", "domain": "mobile_applications"},
+    ).json()
+
+    assert not any("authentication" in item["title"].lower() for item in web["requirements"])
+    assert not any("gps" in item["title"].lower() for item in mobile["requirements"])
+
+
+def test_vague_deadline_remains_unclear_and_missing_target_date_is_separate() -> None:
+    body = client.post(
+        "/api/v1/analyze",
+        json={"original_text": "I need a website ready soon.", "domain": "web_development"},
+    ).json()
+    vague = next(item for item in body["requirements"] if "soon" in item["title"].lower())
+    deadline = next(item for item in body["requirements"] if "Target deadline" in item["title"])
+
+    assert vague["status"] == "unclear"
+    assert vague["verification_outcome"] == "partially_supported"
+    assert vague["needs_human_review"] is True
+    assert deadline["status"] == "missing"
+    assert deadline["verification_outcome"] == "insufficient_evidence"
+    assert deadline["evidence_quote"] is None
+
+
 def test_empty_input_is_rejected() -> None:
     response = client.post("/api/v1/analyze", json={**VALID_BODY, "original_text": ""})
 
@@ -109,6 +160,17 @@ def test_demo_service_does_not_open_network_connections(monkeypatch) -> None:
     response = demo_analysis_response(AnalysisRequest(**VALID_BODY))
 
     assert response.demo_mode is True
+
+
+def test_demo_response_never_presents_its_pre_authored_quotes_as_verified_for_user_text() -> None:
+    response = demo_analysis_response(
+        AnalysisRequest(original_text="Build an unrelated mobile app.", domain="mobile_applications")
+    )
+
+    assert response.execution_mode.value == "demo"
+    assert response.verification_mode.value == "demo"
+    assert all(item.evidence_quote is None for item in response.requirements)
+    assert all(item.verification_outcome.value == "insufficient_evidence" for item in response.requirements)
 
 
 def test_unexpected_service_error_is_sanitized(monkeypatch) -> None:

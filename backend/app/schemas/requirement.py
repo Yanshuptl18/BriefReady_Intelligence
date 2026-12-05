@@ -34,6 +34,13 @@ class RequirementCategory(str, Enum):
     MISSING_INFORMATION = "missing_information"
 
 
+class EvidenceMatchType(str, Enum):
+    EXACT = "exact"
+    NORMALIZED = "normalized"
+    UNMATCHED = "unmatched"
+    NONE = "none"
+
+
 class Requirement(APIModel):
     id: str = Field(description="Stable identifier for this requirement in the response.")
     title: str
@@ -44,5 +51,13 @@ class Requirement(APIModel):
         default=None,
         description="Exact source phrase when available; null when no quote is available.",
     )
+    evidence_match_type: EvidenceMatchType = EvidenceMatchType.NONE
     verification_outcome: VerificationOutcome
     verification_explanation: str | None = None
+    confidence: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Uncalibrated model estimate; not a measured probability of correctness.",
+    )
+    needs_human_review: bool = True
