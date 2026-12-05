@@ -24,6 +24,7 @@ from app.providers.base import ProviderFailure
 from app.providers.gemini_provider import GeminiTextGenerator
 from app.services.extraction_service import extract_with_provider, local_fallback_extract
 from app.services.evidence_verification_service import verify_requirements
+from app.services.scope_output_service import generate_scope_outputs
 
 logger = logging.getLogger(__name__)
 
@@ -96,12 +97,18 @@ def demo_analysis_response(request: AnalysisRequest) -> AnalysisResponse:
                 question="Which payment provider would you like to use for customer orders?",
                 priority=QuestionPriority.BLOCKING,
                 related_requirement_id="payment-provider",
+                reason="Demonstration question only; it is not generated from the submitted message.",
+                expected_clarification="Demonstration data only.",
+                needs_human_review=True,
             ),
             ClarificationQuestion(
                 id="target-date-question",
                 question="What launch date or target timeframe should the project plan around?",
                 priority=QuestionPriority.IMPORTANT,
                 related_requirement_id="delivery-timeframe",
+                reason="Demonstration question only; it is not generated from the submitted message.",
+                expected_clarification="Demonstration data only.",
+                needs_human_review=True,
             ),
         ],
         deliverables=[
@@ -175,8 +182,34 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                 )
                 response.requirements = verification.requirements
                 response.verification_mode = verification.mode
+                scope = generate_scope_outputs(
+                    original_text=request.original_text,
+                    requirements=response.requirements,
+                    generator=generator,
+                    max_output_tokens=settings.llm_max_output_tokens,
+                    allow_ai=verification.failure_category is None,
+                )
+                response.clarification_questions = scope.questions
+                response.deliverables = scope.deliverables
+                response.project_brief = scope.project_brief
+                response.summary = (response.summary or "") + (
+                    " An AI-assisted scope draft was validated and reconciled with the verified requirements."
+                    if scope.ai_draft_used
+                    else " Questions, checklist, and brief use conservative deterministic generation from the verified requirements."
+                )
+                if scope.fallback_category:
+                    response.mode_warning = _append_warning(
+                        response.mode_warning,
+                        "Scope generation could not be validated; grounded local questions, checklist, and brief were used.",
+                    )
+                    response.summary = (response.summary or "") + (
+                        " Scope generation used deterministic templates after a provider or output-validation issue."
+                    )
                 if verification.failure_category:
-                    response.mode_warning = _verification_warning(verification.failure_category)
+                    response.mode_warning = _append_warning(
+                        response.mode_warning,
+                        _verification_warning(verification.failure_category),
+                    )
                     response.summary = (
                         (response.summary or "")
                         + " Semantic verification was unavailable or bounded; uncertain candidates "
@@ -228,8 +261,16 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
             )
             response.requirements = verification.requirements
             response.verification_mode = verification.mode
+            scope = generate_scope_outputs(
+                original_text=request.original_text,
+                requirements=response.requirements,
+            )
+            response.clarification_questions = scope.questions
+            response.deliverables = scope.deliverables
+            response.project_brief = scope.project_brief
             response.summary = (response.summary or "") + (
-                " Evidence was checked with deterministic quote matching; semantic verification was not run."
+                " Evidence was checked with deterministic quote matching; semantic verification was not run. "
+                "Questions, deliverables, and the brief use conservative local templates."
             )
             provider_name = settings.llm_provider if use_ai else "none"
             _log_analysis(
@@ -373,6 +414,10 @@ def _verification_warning(category: str) -> str:
         f"{reason}; deterministic quote checks were applied. Candidates that need interpretation "
         "are marked for human review."
     )
+
+
+def _append_warning(current: str | None, addition: str) -> str:
+    return f"{current} {addition}".strip()
 
 
 def _is_relevant_missing_specification(item: str, original_text: str, domain: Domain) -> bool:

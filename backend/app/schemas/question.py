@@ -14,3 +14,6 @@ class ClarificationQuestion(APIModel):
     question: str
     priority: QuestionPriority
     related_requirement_id: str | None = None
+    reason: str = "This detail remains unresolved in the request."
+    expected_clarification: str | None = None
+    needs_human_review: bool = True

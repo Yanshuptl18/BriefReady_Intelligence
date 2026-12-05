@@ -7,6 +7,7 @@ import pytest
 from app.providers.base import ProviderRateLimited, ProviderTimeout, ProviderUnavailable
 from app.providers.mock_provider import MockTextGenerator
 from app.schemas.execution import ExecutionMode, VerificationMode
+from app.schemas.brief import ProjectBrief
 from app.schemas.request import AnalysisRequest
 from app.services import analysis_service
 from app.services.extraction_service import extract_with_provider, local_fallback_extract
@@ -118,9 +119,11 @@ def test_ai_success_returns_ai_mode_and_compatible_response(monkeypatch):
     assert response.demo_mode is False
     assert response.requirements[0].verification_outcome.value == "supported"
     assert any(item.category.value == "user_role" for item in response.requirements)
-    assert response.clarification_questions == []
+    assert response.clarification_questions
+    assert any("launch date" in item.question.lower() for item in response.clarification_questions)
+    assert response.project_brief.open_questions != "To be confirmed."
     assert response.project_brief.budget == "To be confirmed."
-    assert mock.calls == 1
+    assert mock.calls == 2  # Extraction plus one batched Phase 6 scope-generation call.
 
 
 def test_ai_analysis_batches_semantic_verification_once(monkeypatch):
@@ -143,7 +146,11 @@ def test_ai_analysis_batches_semantic_verification_once(monkeypatch):
 
     class SequenceGenerator:
         def __init__(self):
-            self.responses = [json.dumps(output), json.dumps(semantic_response)]
+            self.responses = [
+                json.dumps(output),
+                json.dumps(semantic_response),
+                json.dumps({"questions": [], "deliverables": [], "project_brief": ProjectBrief().model_dump()}),
+            ]
             self.calls = 0
 
         def generate_json(self, **_kwargs):
@@ -159,7 +166,7 @@ def test_ai_analysis_batches_semantic_verification_once(monkeypatch):
     assert response.verification_mode is VerificationMode.SEMANTIC
     assert response.requirements[0].verification_outcome.value == "supported"
     assert response.requirements[0].evidence_quote == source_quote
-    assert generator.calls == 2  # One extraction call plus one batched verification call.
+    assert generator.calls == 3  # Extraction, one verification batch, one scope-generation batch.
 
 
 def test_semantic_quota_failure_preserves_ai_extraction_and_marks_uncertainty(monkeypatch):
@@ -188,6 +195,31 @@ def test_semantic_quota_failure_preserves_ai_extraction_and_marks_uncertainty(mo
     assert response.requirements[0].needs_human_review is True
     assert "semantic verifier" in response.mode_warning.lower()
     assert "private quota diagnostic" not in response.mode_warning
+
+
+def test_scope_generation_quota_failure_keeps_ai_extraction_and_uses_local_outputs(monkeypatch):
+    monkeypatch.setattr(analysis_service, "settings", ai_settings())
+    output = valid_output()
+
+    class ScopeQuotaGenerator:
+        def __init__(self):
+            self.calls = 0
+
+        def generate_json(self, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return json.dumps(output)
+            raise ProviderRateLimited("private scope quota detail")
+
+    generator = ScopeQuotaGenerator()
+    monkeypatch.setattr(analysis_service, "GeminiTextGenerator", lambda **_kwargs: generator)
+    response = analysis_service.analyze_request(REQUEST)
+
+    assert response.execution_mode is ExecutionMode.AI
+    assert response.clarification_questions
+    assert all(item.completed is False for item in response.deliverables)
+    assert "grounded local" in response.mode_warning
+    assert "private scope quota detail" not in response.mode_warning
 
 
 @pytest.mark.parametrize(
