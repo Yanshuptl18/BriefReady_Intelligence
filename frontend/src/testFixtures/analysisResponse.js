@@ -37,6 +37,7 @@ export const analysisResponse = {
     project_overview: 'A website for a small business.', objectives: 'I need a website for my business.',
     functional_requirements: '[Confirmed / supported; website] Business website.',
     non_functional_requirements: 'To be confirmed.', technical_considerations: 'To be confirmed.',
+    user_roles_responsibilities: 'Customers can browse products.',
     deliverables: 'Business website.', timeline: 'To be confirmed.', budget: 'To be confirmed.',
     assumptions: 'No assumptions are treated as confirmed.', open_questions: 'What budget range should we plan around?',
   },

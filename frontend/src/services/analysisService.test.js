@@ -52,4 +52,11 @@ describe('analysis service', () => {
     fetch.mockResolvedValue(response({ success: true, analysis_id: 'partial' }))
     await expect(analyzeRequest('A request', 'web_development')).rejects.toThrow('incomplete or malformed')
   })
+
+  it('rejects a project brief missing any required backend field', async () => {
+    const malformed = structuredClone(analysisResponse)
+    delete malformed.project_brief.user_roles_responsibilities
+    fetch.mockResolvedValue(response(malformed))
+    await expect(analyzeRequest('A request', 'web_development')).rejects.toThrow('incomplete or malformed')
+  })
 })

@@ -58,6 +58,9 @@ class Settings:
     llm_max_backoff_seconds: float = _read_float("LLM_MAX_BACKOFF_SECONDS", 8, 0, 30)
     llm_max_input_chars: int = _read_int("LLM_MAX_INPUT_CHARS", 12_000, 1, 20_000)
     llm_max_output_tokens: int = _read_int("LLM_MAX_OUTPUT_TOKENS", 3_072, 64, 8_192)
+    analysis_rate_limit_requests: int = _read_int("ANALYSIS_RATE_LIMIT_REQUESTS", 30, 1, 1_000)
+    analysis_rate_limit_window_seconds: int = _read_int("ANALYSIS_RATE_LIMIT_WINDOW_SECONDS", 60, 1, 86_400)
+    analysis_rate_limit_db: str = os.getenv("ANALYSIS_RATE_LIMIT_DB", "rate_limits.sqlite3")
 
     @property
     def frontend_allowed_origins(self) -> list[str]:

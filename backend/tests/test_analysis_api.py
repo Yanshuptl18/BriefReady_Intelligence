@@ -43,6 +43,7 @@ def test_valid_analysis_returns_complete_fallback_contract() -> None:
         "objectives",
         "functional_requirements",
         "non_functional_requirements",
+        "user_roles_responsibilities",
         "technical_considerations",
         "deliverables",
         "timeline",
@@ -50,6 +51,31 @@ def test_valid_analysis_returns_complete_fallback_contract() -> None:
         "assumptions",
         "open_questions",
     }
+
+
+def test_response_brief_contract_matches_all_pydantic_fields() -> None:
+    from app.schemas.brief import ProjectBrief
+
+    response = client.post("/api/v1/analyze", json=VALID_BODY)
+    assert response.status_code == 200
+    assert set(response.json()["project_brief"]) == set(ProjectBrief.model_fields)
+
+
+def test_rate_limit_returns_429_and_rejects_before_analysis(monkeypatch, tmp_path) -> None:
+    from app.api.routes import analysis as analysis_route
+    from app.services.rate_limit_service import AnalysisRateLimiter
+
+    monkeypatch.setattr(analysis_route, "rate_limiter", AnalysisRateLimiter(
+        str(tmp_path / "http-rate-limit.sqlite3"), limit=1, window_seconds=60
+    ))
+    assert client.post("/api/v1/analyze", json=VALID_BODY).status_code == 200
+    monkeypatch.setattr(analysis_route, "analyze_request", lambda _payload: (_ for _ in ()).throw(
+        AssertionError("provider/business analysis must not run for a rate-limited request")
+    ))
+    limited = client.post("/api/v1/analyze", json=VALID_BODY)
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 0
+    assert limited.json()["detail"]["code"] == "rate_limited"
 
 
 def test_fallback_response_uses_only_allowed_requirement_and_question_values() -> None:

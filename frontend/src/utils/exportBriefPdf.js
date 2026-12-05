@@ -40,22 +40,25 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', d
     const title = field.label.toUpperCase()
     const body = pdfText(String(brief?.[field.key] || 'To be confirmed.'))
     const lines = body.split(/\r?\n/).flatMap((line) => doc.splitTextToSize(line || ' ', contentWidth - 10))
-    const bodyHeight = Math.max(6, lines.length * 5.2)
-    if (y + 15 + bodyHeight > footerY) newPage()
-
-    doc.setFillColor(239, 245, 241)
-    doc.roundedRect(margin, y, contentWidth, 8, 1.5, 1.5, 'F')
-    doc.setTextColor(43, 105, 78)
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8)
-    doc.text(title, margin + 4, y + 5.3)
-    y += 13
-
-    doc.setTextColor(48, 62, 54)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
+    const drawSectionHeading = () => {
+      doc.setFillColor(239, 245, 241)
+      doc.roundedRect(margin, y, contentWidth, 8, 1.5, 1.5, 'F')
+      doc.setTextColor(43, 105, 78)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(8)
+      doc.text(title, margin + 4, y + 5.3)
+      y += 13
+      doc.setTextColor(48, 62, 54)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10)
+    }
+    if (y + 14 > footerY) newPage()
+    drawSectionHeading()
     for (const line of lines) {
-      if (y + 5 > footerY) newPage()
+      if (y + 5 > footerY) {
+        newPage()
+        drawSectionHeading()
+      }
       const isListItem = /^\s*[-*]\s/.test(line)
       doc.text(line, margin + (isListItem ? 1 : 2), y, { maxWidth: contentWidth - 4 })
       y += 5.1
@@ -82,16 +85,14 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', d
 }
 
 export function pdfText(value) {
-  return value
+  const text = value
     .replace(/[₹]/g, 'INR ')
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/[–—]/g, '-')
     .replace(/…/g, '...')
     .replace(/[•▪◦]/g, '-')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x20-\x7e\xA0-\xFF]/g, '?')
+  return text.replace(/[\u0100-\uFFFF\u{10000}-\u{10FFFF}]+/gu, '[Unicode text omitted from PDF; copy from the editable brief]')
 }
 
 function executionModeLabel(mode) {

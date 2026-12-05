@@ -36,9 +36,26 @@ _AXES = (
     (
         "payment method",
         re.compile(r"\b(?:cash only|only cash|cash payments only|cash is the only payment method)\b", re.I),
-        re.compile(r"\b(?:card only|only card|card payments only|no cash|cash must not be accepted)\b", re.I),
+        re.compile(r"\b(?:card only|only card|card payments only|no cash|cash must not be accepted|must not (?:accept|take) cash|do not accept cash|don't accept cash)\b", re.I),
         "The request specifies mutually exclusive payment methods.",
         "Should the project accept cash only, or card payments only?",
+        RequirementCategory.INTEGRATION,
+    ),
+    (
+        "budget",
+        re.compile(r"\b(?:budget|project cost|project price)\b[^.\n]{0,45}(?:\$|₹|\b(?:USD|INR)\b)\s?\d[\d,.]*", re.I),
+        re.compile(r"\b(?:budget|project cost|project price)\b[^.\n]{0,45}(?:\$|₹|\b(?:USD|INR)\b)\s?\d[\d,.]*", re.I),
+        "The request gives conflicting project budget values.",
+        "Which project budget amount should the team use?",
+        RequirementCategory.BUDGET,
+    ),
+    (
+        "target platform",
+        re.compile(r"\b(?:android[- ]only|only android)\b", re.I),
+        re.compile(r"\b(?:ios[- ]only|only ios)\b", re.I),
+        "The request specifies mutually exclusive Android-only and iOS-only platforms.",
+        "Should the application target Android only or iOS only?",
+        RequirementCategory.PLATFORM,
     ),
 )
 
@@ -47,10 +64,15 @@ def detect_contradictions(original_text: str) -> list[Requirement]:
     """Return two traceable, human-review items only for explicit opposing wording."""
     segments = [part.strip(" ,.;\n\t") for part in _CONTRAST.split(original_text) if part.strip(" ,.;\n\t")]
     found: list[Requirement] = []
-    for axis, left_pattern, right_pattern, explanation, _question in _AXES:
+    for axis, left_pattern, right_pattern, explanation, _question, *category_arg in _AXES:
+        category = category_arg[0] if category_arg else RequirementCategory.CONSTRAINT
         pair = None
         for left_index, left in enumerate(segments):
             for right in segments[left_index + 1:]:
+                if axis == "budget" and _budget_context(left) != _budget_context(right):
+                    continue
+                if axis == "budget" and _budget_amount(left) == _budget_amount(right):
+                    continue
                 if left_pattern.search(left) and right_pattern.search(right):
                     pair = (left, right)
                     break
@@ -66,7 +88,7 @@ def detect_contradictions(original_text: str) -> list[Requirement]:
                 id=f"conflict-{_slug(axis)}-{index}",
                 title=f"Conflict: {axis.title()} ({'direction A' if index == 1 else 'direction B'})",
                 description=explanation,
-                category=RequirementCategory.CONSTRAINT,
+                category=category,
                 status=RequirementStatus.UNCLEAR,
                 evidence_quote=quote,
                 evidence_match_type=EvidenceMatchType.EXACT,
@@ -100,13 +122,14 @@ def reconcile_conflicts(requirements: list[Requirement], conflicts: list[Require
                 remaining.remove(candidate)
             elif left_match or right_match:
                 remaining[remaining.index(candidate)] = candidate.model_copy(update={
+                    "category": pair[0].category,
                     "status": RequirementStatus.UNCLEAR,
                     "verification_outcome": VerificationOutcome.CONTRADICTED,
                     "verification_explanation": "This source statement conflicts with another direction in the request.",
                     "needs_human_review": True,
                 })
         for conflict in pair:
-            if not any(item.evidence_quote == conflict.evidence_quote for item in remaining):
+            if not any(_quote_key(item.evidence_quote or "") == _quote_key(conflict.evidence_quote or "") for item in remaining):
                 additions.append(conflict)
     return [*remaining, *additions]
 
@@ -122,11 +145,20 @@ def _add_deadline_conflict(segments: list[str], found: list[Requirement]) -> Non
         if re.search(r"\b(deadline|finish\w*|complet\w*|deliver\w*|launch\w*)\b", segment, re.I):
             value = date_pattern.search(segment)
             if value:
-                dated.append((segment, value.group(0).casefold()))
-    if len(dated) < 2 or not any(value != dated[0][1] for _segment, value in dated[1:]):
+                dated.append((segment, value.group(0).casefold(), _milestone_key(segment)))
+    if len(dated) < 2:
         return
-    first = next(item for item in dated[1:] if item[1] != dated[0][1])
-    for index, segment in enumerate((dated[0][0], first[0]), 1):
+    pair = None
+    for first_index, first in enumerate(dated):
+        for second in dated[first_index + 1:]:
+            if first[1] != second[1] and first[2] == second[2]:
+                pair = (first, second)
+                break
+        if pair:
+            break
+    if not pair:
+        return
+    for index, (segment, _date, _milestone) in enumerate(pair, 1):
         found.append(Requirement(
             id=f"conflict-project-deadline-{index}",
             title=f"Conflict: Project deadline (direction {index})",
@@ -139,6 +171,36 @@ def _add_deadline_conflict(segments: list[str], found: list[Requirement]) -> Non
             verification_explanation="This deadline conflicts with the other quoted target date. Neither date was selected.",
             needs_human_review=True,
         ))
+
+
+def _milestone_key(segment: str) -> str:
+    """Normalize explicit milestone labels; distinct stages are not conflicts."""
+    text = segment.casefold()
+    for pattern, label in (
+        (r"\b(?:first|1st)\s+phase\b|\bphase\s*1\b", "phase-1"),
+        (r"\b(?:second|2nd)\s+phase\b|\bphase\s*2\b", "phase-2"),
+        (r"\bbeta\b", "beta"),
+        (r"\bproduction\b", "production"),
+        (r"\bfinal\s+(?:project\s+)?(?:deadline|delivery|completion)\b", "final-project"),
+        (r"\bfinal\s+project\b", "final-project"),
+    ):
+        if re.search(pattern, text):
+            return label
+    return "project"
+
+
+def _budget_context(segment: str) -> str:
+    match = re.search(r"\b((?:(?:phase\s*\d+|first\s+phase|second\s+phase|project|marketing|development|engineering)\s+)?budget)\b", segment, re.I)
+    return re.sub(r"\s+", " ", match.group(1).casefold()) if match else ""
+
+
+def _budget_amount(segment: str) -> str | None:
+    match = re.search(r"(?:\$|₹|\b(?:USD|INR)\b)\s?(\d[\d,.]*)", segment, re.I)
+    return re.sub(r"[,.]", "", match.group(1)) if match else None
+
+
+def _quote_key(value: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", value.casefold()).split())
 
 
 def _slug(value: str) -> str:

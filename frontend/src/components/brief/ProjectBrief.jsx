@@ -91,7 +91,7 @@ export default function ProjectBrief({
 
   async function downloadPdf() {
     try {
-      const filename = await exportBriefPdf(savedBrief, { domain, executionMode })
+      const filename = await exportBriefPdf(current, { domain, executionMode })
       setCopyFeedback(`PDF downloaded: ${filename}`)
     } catch {
       setCopyFeedback('The PDF could not be generated in this browser. You can still copy the brief text.')

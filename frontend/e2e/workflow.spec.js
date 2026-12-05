@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { readFile } from 'node:fs/promises'
+import { copyFile, readFile } from 'node:fs/promises'
+import { inflateSync } from 'node:zlib'
 import { analysisResponse } from '../src/testFixtures/analysisResponse.js'
 
 const requestText = 'I need an accessible website for a neighborhood bakery. Customers should see opening hours.'
@@ -27,6 +28,25 @@ async function analyze(page, text = requestText) {
   await page.getByLabel('Paste the original client request').fill(text)
   await page.getByRole('button', { name: /Analyze request/ }).click()
   await expect(page.getByRole('heading', { name: 'Your brief, before the build.' })).toBeVisible()
+}
+
+function pdfTextContent(buffer) {
+  const pdf = buffer.toString('latin1')
+  const content = []
+  let offset = 0
+  while ((offset = pdf.indexOf('stream', offset)) !== -1) {
+    const start = offset + 6 + (pdf[offset + 6] === '\r' ? 2 : 1)
+    const end = pdf.indexOf('endstream', start)
+    if (end < 0) break
+    const header = pdf.slice(Math.max(0, offset - 300), offset)
+    if (header.includes('/FlateDecode')) {
+      try { content.push(inflateSync(buffer.subarray(start, end)).toString('latin1')) } catch { /* Non-content streams are ignored. */ }
+    } else {
+      content.push(pdf.slice(start, end))
+    }
+    offset = end + 9
+  }
+  return content.join('\n')
 }
 
 test.beforeEach(async ({ page }) => {
@@ -134,6 +154,29 @@ test('edits, saves, cancels, resets, copies, and exports the edited brief', asyn
   await page.getByRole('button', { name: /Reset to generated/ }).click()
   await expect(page.locator('.brief-field p').nth(1)).toHaveText('I need a website for my business.')
   await expect(page.getByText(/Reset to generated/)).toBeVisible()
+})
+
+test('exports the currently visible unsaved long brief draft to a paginated PDF', async ({ page }, testInfo) => {
+  await mockAnalysis(page)
+  await page.goto('/')
+  await analyze(page)
+  await page.getByRole('button', { name: /Edit brief/ }).click()
+  const marker = 'Unsaved PDF marker 8f17a3.'
+  await page.getByLabel('Project overview').fill(`First page content marker. ${'Long project overview text for PDF pagination. '.repeat(90)} नमस्ते 中文 café 😀 ₹`)
+  await page.getByLabel('Objectives').fill(marker)
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Download PDF/ }).click()
+  const download = await downloadPromise
+  const path = await download.path()
+  expect(path).toBeTruthy()
+  const pdf = await readFile(path)
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  expect(pdfTextContent(pdf)).toContain(marker)
+  expect(pdfTextContent(pdf)).toContain('First page content marker.')
+  expect(pdfTextContent(pdf)).toContain('Unicode text omitted from PDF')
+  expect(pdfTextContent(pdf)).toContain('INR')
+  expect(pdfTextContent(pdf).match(/PROJECT OVERVIEW/g)?.length).toBeGreaterThan(1)
+  await copyFile(path, testInfo.outputPath('unsaved-long-brief.pdf'))
 })
 
 test('preserves input and reports backend errors without inventing analysis', async ({ page }) => {

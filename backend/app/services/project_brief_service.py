@@ -48,7 +48,10 @@ def build_project_brief(
     if excluded:
         functional_text = ("\n".join(part for part in (functional_text if functional_text != TO_BE_CONFIRMED else "", "Explicit exclusions\n" + "\n".join(f"- {line}" for line in excluded)) if part))
     non_functional_text = _numbered(non_functional, "NFR") or TO_BE_CONFIRMED
-    role_names = _dedupe([name for item in roles if (name := _role_name(item.description))])
+    role_names = _dedupe(
+        [name for item in roles if (name := _role_name(item.description))]
+        + _roles_from_source(original_text)
+    )
     role_text = "\n".join(f"- {name}" for name in role_names) or TO_BE_CONFIRMED
 
     technical_lines = [_clean(item.description) for item in technical]
@@ -132,8 +135,19 @@ def _bullets(items: list[Requirement]) -> str:
 
 
 def _role_name(value: str) -> str | None:
-    match = re.search(r"\b(customers?|users?|administrators?|admins?|staff|sellers?|buyers?)\b", value, re.I)
+    match = re.search(r"\b(customers?|users?|administrators?|admins?|staff|sellers?|buyers?|managers?|guests?)\b", value, re.I)
     return match.group(0).title() if match else None
+
+
+def _roles_from_source(source: str) -> list[str]:
+    role = r"(?:customers?|users?|administrators?|admins?|staff|sellers?|buyers?|managers?|guests?)"
+    action = r"(?:(?:can|may|must|should|will)\s+(?:be able to\s+)?(?:manage|browse|place|view|see|create|approve|sell|buy|list|register|purchase|order|upload|download|search|filter|access|edit|update|delete|submit|track|book|schedule|pay|checkout)|manage|browse|place|view|see|create|approve|sell|buy|list|are responsible for)"
+    pattern = re.compile(rf"\b({role})\b.{{0,30}}\b{action}\b", re.I)
+    output = []
+    for sentence in re.split(r"(?<=[.!?])\s+|[\r\n]+", source):
+        for match in pattern.finditer(sentence):
+            output.append(match.group(1).title())
+    return output
 
 
 def _unique_items(items: list[Requirement]) -> list[Requirement]:

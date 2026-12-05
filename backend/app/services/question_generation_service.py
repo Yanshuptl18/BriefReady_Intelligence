@@ -66,9 +66,15 @@ def _question_for(requirement: Requirement) -> tuple[str, str]:
         if "authentication" in text or "sign in" in text or "login" in text:
             return "Should users have to sign in, or should they be able to use the application without authentication?", "The intended authentication policy."
         if "platform" in text or "mobile-only" in text or "desktop-only" in text:
+            if "android-only" in text or "ios-only" in text:
+                return "Should the application target Android only or iOS only?", "The supported mobile platform."
             return "Should the application support mobile devices only, or desktop devices only?", "The supported target platform."
         if "payment" in text:
+            if "cash" in text:
+                return "Should the shop accept cash, or must cash payments be excluded?", "The accepted payment methods."
             return "Should the project accept cash only, or card payments only?", "The accepted payment method."
+        if category is RequirementCategory.BUDGET:
+            return "Which project budget amount should the team use?", "The agreed project budget."
         return f"The request gives conflicting direction about {topic}. Which direction should we follow?", f"The preferred direction for {topic}."
     if category is RequirementCategory.TIMELINE or any(word in text for word in ("deadline", "launch date", "target date", "timeframe")):
         return "What launch date or target timeframe should we plan for?", "A target date or planning timeframe."

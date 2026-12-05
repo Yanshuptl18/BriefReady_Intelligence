@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { exportBriefPdf } from './exportBriefPdf.js'
+import { exportBriefPdf, pdfText } from './exportBriefPdf.js'
 import { analysisResponse } from '../testFixtures/analysisResponse.js'
 
 const calls = []
@@ -15,7 +15,7 @@ class FakePdf {
   setTextColor(...args) { calls.push(['color', ...args]) }
   setFont(...args) { calls.push(['font', ...args]) }
   setFontSize(...args) { calls.push(['size', ...args]) }
-  text(...args) { calls.push(['text', ...args]) }
+  text(...args) { calls.push(['text', ...args, this.page]) }
   splitTextToSize(text) { return String(text).split(/\s+/).reduce((lines, word) => { const last = lines.at(-1); if (last && `${last} ${word}`.length < 70) lines[lines.length - 1] += ` ${word}`; else lines.push(word); return lines }, []) }
   addPage() { this.pages += 1; this.page = this.pages }
   roundedRect(...args) { calls.push(['roundedRect', ...args]) }
@@ -45,5 +45,15 @@ describe('client-side PDF export', () => {
     expect(calls.some(([kind, filename]) => kind === 'save' && filename === 'briefready-project-brief-2026-12-05.pdf')).toBe(true)
     expect(calls.filter(([kind]) => kind === 'line').length).toBeGreaterThan(1)
     expect(calls.some(([kind, text]) => kind === 'text' && /Page \d of \d/.test(text))).toBe(true)
+    expect(calls.some((call) => call[0] === 'text' && call[1] === 'PROJECT OVERVIEW' && call[4] === 1)).toBe(true)
+    expect(calls.filter(([kind, text]) => kind === 'text' && text === 'PROJECT OVERVIEW').length).toBeGreaterThan(1)
+  })
+
+  it('marks unsupported Unicode visibly instead of silently turning it into question marks', () => {
+    const result = pdfText('नमस्ते 中文 café 😀 ₹')
+    expect(result).toContain('[Unicode text omitted from PDF; copy from the editable brief]')
+    expect(result).toContain('café')
+    expect(result).toContain('INR')
+    expect(result).not.toContain('?')
   })
 })

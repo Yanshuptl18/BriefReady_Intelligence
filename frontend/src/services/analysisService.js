@@ -2,7 +2,7 @@ import { postAnalysis } from './api.js'
 
 const BRIEF_FIELDS = [
   'project_overview', 'objectives', 'functional_requirements', 'non_functional_requirements',
-  'technical_considerations', 'deliverables', 'timeline', 'budget', 'assumptions', 'open_questions',
+  'user_roles_responsibilities', 'technical_considerations', 'deliverables', 'timeline', 'budget', 'assumptions', 'open_questions',
 ]
 const DOMAINS = new Set(['web_development', 'mobile_applications', 'ai_data_science'])
 

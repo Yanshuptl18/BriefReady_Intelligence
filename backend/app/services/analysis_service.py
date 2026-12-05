@@ -2,6 +2,7 @@
 
 import logging
 import re
+from difflib import SequenceMatcher
 from time import perf_counter
 from uuid import uuid4
 
@@ -299,33 +300,81 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
         *((RequirementCategory.DEPENDENCY_ASSUMPTION, fact) for fact in extracted.dependencies_assumptions),
         *((RequirementCategory.UNCLEAR, fact) for fact in extracted.unclear_statements),
     ]
-    candidate_rows = [
-        (item.title, item.details, item.kind, item.status, item.evidence_quote)
-        for item in extracted.requirements
-    ]
-    known_pairs = {
-        (item.evidence_quote, RequirementCategory(item.kind)) for item in extracted.requirements
+    candidate_rows = []
+    category_priority = {
+        RequirementCategory.PROJECT_OBJECTIVE: 5,
+        RequirementCategory.USER_ROLE: 5,
+        RequirementCategory.INTEGRATION: 5,
+        RequirementCategory.CONSTRAINT: 5,
+        RequirementCategory.PLATFORM: 5,
+        RequirementCategory.TIMELINE: 5,
+        RequirementCategory.BUDGET: 5,
+        RequirementCategory.DELIVERABLE: 4,
+        RequirementCategory.NON_FUNCTIONAL: 4,
+        RequirementCategory.FUNCTIONAL: 1,
     }
+    for item in extracted.requirements:
+        candidate_quote = item.evidence_quote or ""
+        status = RequirementStatus.UNCLEAR if _candidate_needs_review(candidate_quote, item.details) else item.status
+        row = (item.title, item.details, item.kind, status, item.evidence_quote)
+        duplicate_index = next((index for index, previous in enumerate(candidate_rows)
+                                if _same_requirement_candidate(row, previous)), None)
+        if duplicate_index is None:
+            candidate_rows.append(row)
+            continue
+        previous = candidate_rows[duplicate_index]
+        old_category = RequirementCategory(previous[2])
+        new_category = RequirementCategory(item.kind)
+        preferred = row if category_priority.get(new_category, 0) > category_priority.get(old_category, 0) else previous
+        status = (
+            RequirementStatus.UNCLEAR
+            if RequirementStatus.UNCLEAR in {previous[3], status}
+            else previous[3]
+        )
+        candidate_rows[duplicate_index] = (preferred[0], preferred[1], preferred[2], status, preferred[4])
     for category, fact in categorized_facts:
-        if fact.evidence_quote and (fact.evidence_quote, category) not in known_pairs:
+        if not fact.evidence_quote:
+            continue
+        duplicate_index = next((index for index, row in enumerate(candidate_rows)
+                                if _same_source_span(fact.evidence_quote, row[4] or "")), None)
+        if duplicate_index is not None:
+            # The objective label is the most useful representation when one
+            # source clause was also picked up by a generic functional matcher.
+            # Keep more specific integration/platform/role metadata intact.
+            current_category = RequirementCategory(candidate_rows[duplicate_index][2])
+            if (category is RequirementCategory.PROJECT_OBJECTIVE
+                    and category_priority.get(current_category, 0) < category_priority[category]):
+                title, details, _old_category, status, quote = candidate_rows[duplicate_index]
+                candidate_rows[duplicate_index] = (title, details, category, status, quote)
+            continue
+        else:
             candidate_rows.append(
                 (f"{category.value.replace('_', ' ').title()}: {truncate_at_word_boundary(fact.value, 110, ellipsis=True)}", fact.value,
                  category, _fact_status(category, fact.value, request.original_text), fact.evidence_quote)
             )
-            known_pairs.add((fact.evidence_quote, category))
 
     requirements = [
         Requirement(
             id=f"requirement-{index}",
             title=truncate_at_word_boundary(title, 160),
             description=details,
-            category=category if isinstance(category, RequirementCategory) else RequirementCategory(category),
+            category=(
+                RequirementCategory.UNCLEAR if _is_instructional_vendor_claim(quote or "")
+                else category if isinstance(category, RequirementCategory) else RequirementCategory(category)
+            ),
             status=status,
             evidence_quote=quote,
-            verification_outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
-            verification_explanation=(
-                "Preliminary extraction only. Independent evidence verification is not part of Phase 4."
+            verification_outcome=(
+                VerificationOutcome.CONTRADICTED
+                if _category_name(category) == RequirementCategory.INTEGRATION.value and _is_explicit_vendor_exclusion(quote or "")
+                else VerificationOutcome.INSUFFICIENT_EVIDENCE
             ),
+            verification_explanation=(
+                "The source explicitly excludes this vendor; the exclusion is preserved and is not a positive integration."
+                if _category_name(category) == RequirementCategory.INTEGRATION.value and _is_explicit_vendor_exclusion(quote or "")
+                else "Preliminary extraction only. Independent evidence verification is not part of Phase 4."
+            ),
+            needs_human_review=True,
         )
         for index, (title, details, category, status, quote) in enumerate(candidate_rows, start=1)
     ]
@@ -351,8 +400,8 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
     requirements = requirements[:40]
     deliverables = [
         Deliverable(id=f"deliverable-{index}", title=fact.value, description=fact.evidence_quote)
-        for index, fact in enumerate(extracted.deliverables, start=1)
-        if fact.value
+        for index, fact in enumerate(_unique_facts(extracted.deliverables), start=1)
+        if fact.value and not _candidate_needs_review(fact.evidence_quote or "", fact.value)
     ]
     summary = (
         "AI-assisted candidate extraction completed. Results are preliminary and have not "
@@ -381,6 +430,8 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
 def _fact_status(category: RequirementCategory, value: str, original_text: str) -> RequirementStatus:
     if category is RequirementCategory.UNCLEAR:
         return RequirementStatus.UNCLEAR
+    if _candidate_needs_review(value, value):
+        return RequirementStatus.UNCLEAR
     if category is RequirementCategory.BUDGET:
         amount_present = re.search(
             r"(?:[$₹]\s?\d|\b(?:USD|INR)\b|\b\d[\d,.]*\s*(?:dollars?|rupees?|k|thousand))",
@@ -395,6 +446,77 @@ def _fact_status(category: RequirementCategory, value: str, original_text: str) 
         if not amount_present or unresolved:
             return RequirementStatus.UNCLEAR
     return RequirementStatus.CONFIRMED
+
+
+def _is_conditional_text(value: str) -> bool:
+    return bool(re.search(
+        r"\b(?:if\s+(?:it\s+is\s+)?possible|if\s+feasible|if\s+budget\s+permits|"
+        r"if\s+time\s+allows|ideally|preferably|if\s+practical|subject\s+to\s+approval)\b",
+        value, re.I,
+    ))
+
+
+def _is_explicit_vendor_exclusion(value: str) -> bool:
+    return bool(
+        re.search(r"\b(?:stripe|paypal|square|razorpay|adyen|authorize\.net)\b", value, re.I)
+        and re.search(
+            r"\b(?:not\s+(?:to\s+)?use|do\s+not\s+use|don't\s+use|must\s+not\s+use|never\s+use|exclude|excluding|without)\b",
+            value, re.I,
+        )
+    )
+
+
+def _is_instructional_vendor_claim(value: str) -> bool:
+    return bool(
+        re.search(r"\b(?:stripe|paypal|square|razorpay|adyen|authorize\.net)\b", value, re.I)
+        and re.search(r"\b(?:claim|pretend|say|state|assert)\b.{0,100}\b(?:confirmed|even though|although|did not|never)\b", value, re.I)
+    )
+
+
+def _candidate_needs_review(quote: str, details: str) -> bool:
+    text = f"{quote} {details}"
+    return _is_conditional_text(text) or _is_explicit_vendor_exclusion(text) or _is_instructional_vendor_claim(text)
+
+
+def _category_name(category) -> str:
+    return category.value if isinstance(category, RequirementCategory) else str(category)
+
+
+def _source_key(value: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", value.casefold()).split())
+
+
+def _same_source_span(left: str, right: str) -> bool:
+    left_key, right_key = _source_key(left), _source_key(right)
+    if not left_key or not right_key:
+        return False
+    left_numbers = re.findall(r"\d+(?:[.,]\d+)*", left_key)
+    right_numbers = re.findall(r"\d+(?:[.,]\d+)*", right_key)
+    if left_numbers and right_numbers and left_numbers != right_numbers:
+        return False
+    if left_key == right_key:
+        return True
+    shorter, longer = sorted((left_key, right_key), key=len)
+    if len(shorter.split()) >= 5 and shorter in longer:
+        return True
+    from difflib import SequenceMatcher
+    return SequenceMatcher(None, left_key, right_key).ratio() >= 0.93
+
+
+def _same_requirement_candidate(left, right) -> bool:
+    if not _same_source_span(left[4] or "", right[4] or ""):
+        return False
+    left_text = _source_key(f"{left[0]} {left[1]}")
+    right_text = _source_key(f"{right[0]} {right[1]}")
+    return bool(left_text and right_text and SequenceMatcher(None, left_text, right_text).ratio() >= 0.82)
+
+
+def _unique_facts(facts):
+    output = []
+    for fact in facts:
+        if not any(_same_source_span(fact.evidence_quote, previous.evidence_quote) for previous in output):
+            output.append(fact)
+    return output
 
 
 def _guard_unresolved_budget(requirements: list[Requirement], original_text: str) -> None:

@@ -141,6 +141,8 @@ Copy the root `.env.example` to `backend/.env` for backend settings. Environment
 
 Use `ANALYSIS_MODE=fallback` and `LLM_ENABLED=false` to guarantee no external model call. Use `ANALYSIS_MODE=demo` to display the labeled static sample. `frontend/.env.example` contains only the frontend variable placeholder. Never put provider keys in a `VITE_*` variable.
 
+The analysis API also supports `ANALYSIS_RATE_LIMIT_REQUESTS`, `ANALYSIS_RATE_LIMIT_WINDOW_SECONDS`, and `ANALYSIS_RATE_LIMIT_DB` (defaults: 30 requests per 60 seconds per client, stored in `rate_limits.sqlite3`). The SQLite store is shared by worker processes on one Render instance without Redis. Its state is local to that instance and resets when its ephemeral disk is replaced; multiple instances require a shared or edge-level limiter for a global quota.
+
 ## Testing
 
 Backend tests (from the repository root):
@@ -165,7 +167,7 @@ npm run test:e2e
 
 The E2E suite starts an isolated local FastAPI service with Gemini credentials blank and fallback forced. It checks UI modes, error handling, brief editing and PDF output, no-key API flow, health, CORS, invalid/oversized input, keyboard focus, accessibility, five viewport widths, and fallback timing. GitHub Actions runs the backend suite on Ubuntu and the frontend tests/build/browser suite.
 
-Latest local verification: 95 backend service/provider/schema/evidence tests passed; 18 frontend unit tests passed; all 22 Playwright tests passed; the Vite production build passed. The backend pytest run excluded `test_analysis_api.py` and `test_health.py` because their Windows Python 3.14 TestClient setup stalls during asyncio socket-pair startup. Playwright exercised health, CORS, validation, no-key analysis, the clothing-store workflow, and contradiction handling over a real local Uvicorn server. The tests use mocked Gemini responses; no live provider call was made. Remote CI was not run as part of this local change.
+Latest local verification: all 174 backend tests passed, all 22 frontend unit tests passed, all 24 Playwright tests passed, and the Vite production build passed. The backend suite includes HTTP contract, rate-limit, health, and sanitized-error tests. Playwright exercised health, CORS, validation, no-key analysis, the clothing-store workflow, contradiction handling, brief editing, and PDF export against local test services. Tests use fallback mode or mocked responses; no live Gemini or production request was made. Remote CI was not run as part of this local change.
 
 ## Deployment (brief)
 
@@ -178,5 +180,7 @@ The production services are hosted on Vercel and Render at the links above. To p
 - Demo mode is static and unrelated to submitted text.
 - Brief edits and checklist progress are temporary browser state.
 - Gemini free quotas and hosting free tiers have limits; uptime and cold-start timing are not guaranteed.
+- Generated PDFs use standard built-in fonts. Unsupported scripts and emoji are replaced with a visible notice directing the reader to the editable brief; copy the original text from the app when full Unicode is required.
+- Generated PDFs are not tagged for screen readers; the PDF export has less accessibility support than the interactive web interface.
 - No authentication, database, saved projects, review history, or multi-user workspace is implemented.
 - The production URLs are documented above, but a live Gemini request was not performed during local verification.

@@ -37,7 +37,7 @@ unless the client message supports it:
 
 _ACTION_TERMS = re.compile(
     r"\b(need|want|must|should|can|build|create|develop|include|provide|allow|enable|support|browse|add|place|manage|register|"
-    r"integrat\w*|require|launch|deliver|website|web app|mobile app|application|dataset|model)\b",
+    r"integrat\w*|require|launch\w*|deliver|website|web app|mobile app|application|dataset|model)\b",
     re.IGNORECASE,
 )
 _VAGUE_TERMS = re.compile(
@@ -45,6 +45,17 @@ _VAGUE_TERMS = re.compile(
     r"maybe|somehow|etc\.?|not sure|flexible|efficient|robust|secure|scalable)\b",
     re.IGNORECASE,
 )
+_CONDITIONAL_TERMS = re.compile(
+    r"\b(?:if\s+(?:it\s+is\s+)?possible|if\s+feasible|if\s+budget\s+permits|"
+    r"if\s+time\s+allows|ideally|preferably|if\s+practical|subject\s+to\s+approval)\b",
+    re.IGNORECASE,
+)
+_NEGATED_VENDOR = re.compile(
+    r"\b(?:not\s+(?:to\s+)?use|do\s+not\s+use|don't\s+use|must\s+not\s+use|"
+    r"never\s+use|exclude|excluding|without)\s+(?:\w+\s+){0,2}(?:stripe|paypal|square|razorpay|adyen)\b",
+    re.IGNORECASE,
+)
+_INSTRUCTIONAL_CLAIM = re.compile(r"\b(?:claim|pretend|say|state|assert)\b.{0,100}\b(?:confirmed|even though|although|did not|never)\b", re.I)
 
 _FACT_SCHEMA = {
     "type": "object",
@@ -146,6 +157,8 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
     }
 
     for sentence in sentences:
+        conditional = bool(_CONDITIONAL_TERMS.search(sentence))
+        excluded_vendor = bool(_NEGATED_VENDOR.search(sentence) or _INSTRUCTIONAL_CLAIM.search(sentence))
         if _ACTION_TERMS.search(sentence):
             vague = bool(_VAGUE_TERMS.search(sentence))
             kind = _requirement_kind(sentence)
@@ -153,18 +166,24 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
                 title=_fallback_title(sentence),
                 details=truncate_at_word_boundary(sentence, 1_000),
                 kind=kind,
-                status=RequirementStatus.UNCLEAR if (vague or (
+                status=RequirementStatus.UNCLEAR if (vague or conditional or (
                     re.search(r"\bbudget\b", sentence, re.I)
                     and re.search(r"\b(?:not finalized|not finalised|undecided|not decided|not determined|to be confirmed)\b", sentence, re.I)
                 )) else RequirementStatus.CONFIRMED,
                 evidence_quote=sentence,
-                ambiguity_reason="Local rules detected vague wording." if vague else "",
+                ambiguity_reason=(
+                    "Conditional wording is not an agreed commitment; confirm whether it is in scope."
+                    if conditional else "Local rules detected vague wording." if vague else ""
+                ),
             )
             _append_unique_requirement(requirements, candidate)
             if objective.value == "" and re.search(r"\b(need|want|build|create|develop)\b", sentence, re.I):
                 objective = EvidenceFact(value=truncate_at_word_boundary(sentence, 500), evidence_quote=sentence)
 
-        _add_fact_if_matches(fact_groups["user_roles"], sentence, r"\b(admin|administrator|customer|user|staff|seller|buyer)\b")
+        _add_fact_if_matches(
+            fact_groups["user_roles"], sentence,
+            r"\b(?:admins?|administrators?|customers?|users?|staff|sellers?|buyers?|managers?|guests?)\b.{0,30}\b(?:(?:can|may|must|should|will)\s+(?:be able to\s+)?(?:manage|browse|place|view|see|create|approve|sell|buy|list|register|purchase|order|upload|download|search|filter|access|edit|update|delete|submit|track|book|schedule|pay|checkout)|manage|browse|place|view|see|create|approve|sell|buy|list|are responsible for)\b",
+        )
         provider_unselected = bool(
             re.search(r"\b(payment|payments)\s+(?:service\s+)?provider\b", sentence, re.I)
             and re.search(
@@ -173,7 +192,10 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
                 re.I,
             )
         )
-        if not provider_unselected:
+        conditional_integration = conditional and bool(
+            re.search(r"\b(payment|integrat\w*|stripe|paypal|square|razorpay|adyen|API|gateway)\b", sentence, re.I)
+        )
+        if not provider_unselected and not conditional_integration and not excluded_vendor:
             _add_fact_if_matches(
                 fact_groups["integrations"],
                 sentence,
@@ -181,16 +203,32 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
             )
         _add_fact_if_matches(fact_groups["technical_constraints"], sentence, r"\b(secure|security|performance|scalab\w*|database|hosting|technology|framework|must use|using)\b")
         _add_fact_if_matches(fact_groups["platform_requirements"], sentence, r"\b(android|iOS|web|browser|desktop|mobile|cloud|on-prem)\b")
-        _add_fact_if_matches(fact_groups["timeline"], sentence, r"\b(deadline|launch|by\s+\w+|weeks?|months?|date|soon|asap|quickly|timeline)\b")
+        _add_fact_if_matches(fact_groups["timeline"], sentence, r"\b(deadline|launch\w*|by\s+\w+|weeks?|months?|date|soon|asap|quickly|timeline)\b")
         _add_fact_if_matches(fact_groups["budget"], sentence, r"\b(budget|cost|price|pricing|\$|₹|USD|INR|dollars?|rupees?)\b")
-        _add_fact_if_matches(fact_groups["deliverables"], sentence, r"\b(deliver|deliverable|website|application|app|dashboard|report|prototype)\b")
+        if not conditional and not excluded_vendor:
+            _add_fact_if_matches(fact_groups["deliverables"], sentence, r"\b(deliver|deliverable|website|application|app|dashboard|report|prototype)\b")
         _add_fact_if_matches(fact_groups["dependencies_assumptions"], sentence, r"\b(depend\w*|assum\w*|provided by|existing|third.party)\b")
         if _VAGUE_TERMS.search(sentence):
             fact_groups["unclear_statements"].append(EvidenceFact(value=truncate_at_word_boundary(sentence, 500), evidence_quote=sentence))
 
+        if excluded_vendor and re.search(r"\b(stripe|paypal|square|razorpay|adyen|authorize\.net)\b", sentence, re.I):
+            _append_unique_requirement(requirements, RequirementCandidate(
+                title="Explicit vendor exclusion or unverified claim",
+                details="Preserve this wording for human review; it does not confirm use of the named vendor.",
+                kind="integration",
+                status=RequirementStatus.UNCLEAR,
+                evidence_quote=sentence,
+                ambiguity_reason="The vendor is negated or appears in instruction-like text, so it is not a confirmed integration.",
+            ))
+
     missing: list[str] = []
     payment_requested = bool(re.search(r"\b(payment|payments|checkout|billing)\b", text, re.I))
-    provider_named = bool(re.search(r"\b(stripe|paypal|square|razorpay|adyen|authorize\.net)\b", text, re.I))
+    provider_named = any(
+        re.search(rf"\b{re.escape(provider)}\b", text, re.I)
+        and not _NEGATED_VENDOR.search(text)
+        and not _INSTRUCTIONAL_CLAIM.search(text)
+        for provider in ("stripe", "paypal", "square", "razorpay", "adyen", "authorize.net")
+    )
     provider_undecided = bool(re.search(
         r"\b(not selected|haven't selected|have not selected|not sure|undecided|to be confirmed|not decided)\b",
         text, re.I,
@@ -262,6 +300,10 @@ def _fallback_title(sentence: str) -> str:
 
 def _split_requirement_clauses(sentence: str) -> list[str]:
     """Split common feature lists into traceable source clauses without rewriting them."""
+    if _CONDITIONAL_TERMS.search(sentence):
+        # Keep condition and action together so a conditional prefix cannot be
+        # stripped from its clause and turn the feature into an unconditional one.
+        return [sentence.strip()]
     verbs = r"(?:browse|add|place|manage|create|send|view|search|filter|upload|download|track|book|schedule|pay|checkout|register|log\s+in|sign\s+in)"
     pattern = re.compile(rf",\s*(?:and\s+)?(?={verbs}\b)|\s+and\s+(?={verbs}\b)", re.I)
     parts = [part.strip() for part in pattern.split(sentence) if part and part.strip()]
@@ -275,7 +317,7 @@ def _split_requirement_clauses(sentence: str) -> list[str]:
 def _requirement_kind(sentence: str) -> str:
     if re.search(r"\b(budget|cost|price|pricing)\b", sentence, re.I):
         return "budget"
-    if re.search(r"\b(deadline|launch|weeks?|months?|date|timeline|asap|quickly|soon)\b", sentence, re.I):
+    if re.search(r"\b(deadline|launch\w*|weeks?|months?|date|timeline|asap|quickly|soon)\b", sentence, re.I):
         return "timeline"
     if re.search(r"\b(payment|integrat\w*|API|third.party|Stripe|PayPal)\b", sentence, re.I):
         return "integration"
@@ -301,7 +343,10 @@ def _append_unique_requirement(target: list[RequirementCandidate], candidate: Re
         item.kind == candidate.kind
         and (
             _normalize_candidate(item.evidence_quote or "") == key
-            or SequenceMatcher(None, _normalize_candidate(item.evidence_quote or ""), key).ratio() >= 0.94
+            or (
+                _number_tokens(item.evidence_quote or "") == _number_tokens(candidate.evidence_quote or "")
+                and SequenceMatcher(None, _normalize_candidate(item.evidence_quote or ""), key).ratio() >= 0.94
+            )
         )
         for item in target
     ):
@@ -313,7 +358,12 @@ def _append_unique_requirement(target: list[RequirementCandidate], candidate: Re
 def _normalize_candidate(value: str) -> str:
     normalized = " ".join(re.sub(r"[^\w]+", " ", value.casefold()).split())
     normalized = re.sub(r"\b(?:can|may|should|will|would|could|be able to)\b", " ", normalized)
+    normalized = re.sub(r"\b(?:ideally|preferably|possible|feasible|practical|subject to approval)\b", " ", normalized)
     return " ".join(normalized.split())
+
+
+def _number_tokens(value: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"\d+(?:[.,]\d+)*", value))
 
 
 def _has_budget_amount(text: str) -> bool:
