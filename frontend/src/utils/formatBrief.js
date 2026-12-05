@@ -1,8 +1,30 @@
-import { BRIEF_FIELDS } from '../data/demoData.js'
+export const BRIEF_FIELDS = [
+  { key: 'project_overview', label: 'Project overview' },
+  { key: 'objectives', label: 'Objectives' },
+  { key: 'functional_requirements', label: 'Functional requirements' },
+  { key: 'non_functional_requirements', label: 'Non-functional requirements' },
+  { key: 'technical_considerations', label: 'Technical considerations' },
+  { key: 'deliverables', label: 'Deliverables' },
+  { key: 'timeline', label: 'Timeline' },
+  { key: 'budget', label: 'Budget' },
+  { key: 'assumptions', label: 'Assumptions' },
+  { key: 'open_questions', label: 'Open questions' },
+]
 
-export function formatBrief(brief) {
-  return [
-    'BRIEFREADY INTELLIGENCE — PROJECT BRIEF (DEMO)',
-    ...BRIEF_FIELDS.flatMap(({ key, label }) => ['', label.toUpperCase(), brief[key] || 'To be confirmed.']),
-  ].join('\n')
+export function formatBrief(brief, { domain = '', executionMode = '', date = new Date() } = {}) {
+  const lines = [
+    'BRIEFREADY INTELLIGENCE',
+    'PROJECT BRIEF',
+    `Generated: ${date.toLocaleDateString()}`,
+  ]
+  if (domain) lines.push(`Project domain: ${domain}`)
+  if (executionMode) lines.push(`Analysis mode: ${executionModeLabel(executionMode)}`)
+  for (const { key, label } of BRIEF_FIELDS) {
+    lines.push('', label.toUpperCase(), String(brief?.[key] || 'To be confirmed.'))
+  }
+  return lines.join('\n')
+}
+
+export function executionModeLabel(mode) {
+  return ({ ai: 'AI-assisted', fallback: 'Local deterministic fallback', demo: 'Demonstration data' })[mode] || 'Analysis mode unavailable'
 }

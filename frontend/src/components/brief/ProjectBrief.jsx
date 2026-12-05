@@ -1,66 +1,121 @@
-import { useEffect, useState } from 'react'
-import { BRIEF_FIELDS } from '../../data/demoData.js'
-import { formatBrief } from '../../utils/formatBrief.js'
+import { useEffect, useMemo, useState } from 'react'
+import { BRIEF_FIELDS, executionModeLabel, formatBrief } from '../../utils/formatBrief.js'
+import { exportBriefPdf } from '../../utils/exportBriefPdf.js'
 import Button from '../common/Button.jsx'
 
-export default function ProjectBrief({ brief, onStartNew }) {
+function sameBrief(left, right) {
+  return BRIEF_FIELDS.every(({ key }) => String(left?.[key] ?? '') === String(right?.[key] ?? ''))
+}
+
+export default function ProjectBrief({
+  brief, originalBrief, domain, executionMode, onSaveBrief, onStartNew, onDirtyChange,
+}) {
   const [savedBrief, setSavedBrief] = useState(brief)
   const [draft, setDraft] = useState(brief)
   const [editing, setEditing] = useState(false)
   const [copyFeedback, setCopyFeedback] = useState('')
+  const [manualCopyText, setManualCopyText] = useState('')
+  const [validationError, setValidationError] = useState('')
+  const current = editing ? draft : savedBrief
+  const hasLocalChanges = useMemo(
+    () => !sameBrief(savedBrief, originalBrief) || (editing && !sameBrief(draft, savedBrief)),
+    [savedBrief, originalBrief, editing, draft],
+  )
 
   useEffect(() => {
     setSavedBrief(brief)
     setDraft(brief)
     setEditing(false)
-    setCopyFeedback('')
+    setValidationError('')
   }, [brief])
+
+  useEffect(() => {
+    onDirtyChange?.(hasLocalChanges)
+  }, [hasLocalChanges, onDirtyChange])
 
   function saveChanges(event) {
     event.preventDefault()
-    setSavedBrief({ ...draft })
+    const emptyField = BRIEF_FIELDS.find(({ key }) => !draft[key]?.trim())
+    const tooLong = BRIEF_FIELDS.find(({ key }) => (draft[key] || '').length > 5_000)
+    if (emptyField) {
+      setValidationError(`${emptyField.label} cannot be empty. Use “To be confirmed” when the detail is unknown.`)
+      return
+    }
+    if (tooLong) {
+      setValidationError(`${tooLong.label} must be 5,000 characters or fewer.`)
+      return
+    }
+    const next = Object.fromEntries(BRIEF_FIELDS.map(({ key }) => [key, draft[key].trim()]))
+    setSavedBrief(next)
+    setDraft(next)
+    onSaveBrief(next)
     setEditing(false)
+    setValidationError('')
+    setCopyFeedback('Your edits are saved in this page. They are not sent to the backend.')
   }
 
   function cancelChanges() {
     setDraft({ ...savedBrief })
     setEditing(false)
+    setValidationError('')
   }
 
   function resetBrief() {
-    setSavedBrief({ ...brief })
-    setDraft({ ...brief })
+    if (hasLocalChanges && !window.confirm('Discard your local brief edits and restore the generated version?')) return
+    const generated = { ...originalBrief }
+    setSavedBrief(generated)
+    setDraft(generated)
+    onSaveBrief(generated)
     setEditing(false)
-    setCopyFeedback('Brief reset to its original sample preview.')
+    setValidationError('')
+    setCopyFeedback('Brief restored to the generated backend version.')
   }
 
   async function copyBrief() {
+    const text = formatBrief(current, { domain, executionMode })
     try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable in this browser.')
-      await navigator.clipboard.writeText(formatBrief(savedBrief))
-      setCopyFeedback('Brief copied to clipboard.')
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+      await navigator.clipboard.writeText(text)
+      setManualCopyText('')
+      setCopyFeedback('Current brief copied to the clipboard.')
     } catch {
-      setCopyFeedback('Could not access the clipboard. Check browser permissions and try again.')
+      setManualCopyText(text)
+      setCopyFeedback('Clipboard access was blocked. Select and copy the text below.')
+    }
+  }
+
+  async function downloadPdf() {
+    try {
+      const filename = await exportBriefPdf(current, { domain, executionMode })
+      setCopyFeedback(`PDF downloaded: ${filename}`)
+    } catch {
+      setCopyFeedback('The PDF could not be generated in this browser. You can still copy the brief text.')
     }
   }
 
   return (
     <section className="brief-panel" aria-labelledby="brief-title">
-      <div className="brief-heading"><div><p className="eyebrow">HUMAN-REVIEWED DRAFT</p><h3 id="brief-title">Project brief</h3><p>Editable sample content. Missing details stay marked “To be confirmed”.</p></div><span className="brief-draft-tag">DRAFT · DEMO</span></div>
+      <div className="brief-heading">
+        <div><p className="eyebrow">HUMAN-REVIEWED DRAFT</p><h3 id="brief-title">Project brief</h3><p>Edit this copy in your browser. Backend results stay unchanged.</p></div>
+        <span className="brief-draft-tag">{executionModeLabel(executionMode)} · DRAFT</span>
+      </div>
       {editing ? (
         <form className="brief-editor" onSubmit={saveChanges}>
-          <div className="editor-grid">{BRIEF_FIELDS.map(({ key, label }) => <label className={`editor-field editor-${key}`} key={key}><span>{label}</span><textarea value={draft[key] ?? ''} onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))} rows={key === 'projectOverview' || key === 'budget' ? 2 : 3} /></label>)}</div>
-          <div className="editor-actions"><Button type="button" variant="quiet" onClick={cancelChanges}>Cancel</Button><Button type="submit">Save changes <span aria-hidden="true">✓</span></Button></div>
+          <div className="editor-grid">{BRIEF_FIELDS.map(({ key, label }) => <label className={`editor-field editor-${key}`} key={key}><span>{label}</span><textarea value={draft[key] ?? ''} maxLength={5000} onChange={(event) => { setDraft((currentDraft) => ({ ...currentDraft, [key]: event.target.value })); setValidationError('') }} rows={key === 'project_overview' || key === 'budget' || key === 'timeline' ? 2 : 4} /></label>)}</div>
+          {validationError && <p className="validation-message" role="alert">{validationError}</p>}
+          <div className="editor-actions"><Button type="button" variant="quiet" onClick={cancelChanges}>Cancel edits</Button><Button type="submit">Save changes <span aria-hidden="true">✓</span></Button></div>
         </form>
       ) : (
         <div className="brief-content">{BRIEF_FIELDS.map(({ key, label }) => <article className="brief-field" key={key}><h4>{label}</h4><p>{savedBrief[key] || 'To be confirmed.'}</p></article>)}</div>
       )}
       <div className="brief-actions">
-        {editing ? <Button variant="quiet" onClick={resetBrief}>Reset to original</Button> : <Button variant="quiet" onClick={() => { setDraft({ ...savedBrief }); setEditing(true); setCopyFeedback('') }}>Edit brief <span aria-hidden="true">✎</span></Button>}
-        <div className="brief-actions-right"><Button variant="quiet" onClick={onStartNew}>Start new analysis</Button><Button onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button></div>
+        <div className="brief-actions-left">
+          {editing ? <Button type="button" variant="quiet" onClick={resetBrief}>Reset to generated</Button> : <><Button type="button" variant="quiet" onClick={() => { setDraft({ ...savedBrief }); setEditing(true); setCopyFeedback(''); setManualCopyText('') }}>Edit brief <span aria-hidden="true">✎</span></Button><Button type="button" variant="quiet" onClick={resetBrief} disabled={!hasLocalChanges}>Reset to generated</Button></>}
+        </div>
+        <div className="brief-actions-right"><Button type="button" variant="quiet" onClick={onStartNew}>Start new analysis</Button><Button type="button" variant="quiet" onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button><Button type="button" onClick={downloadPdf}>Download PDF <span aria-hidden="true">↓</span></Button></div>
       </div>
-      <p className={`copy-feedback ${copyFeedback.includes('Could not') ? 'copy-error' : ''}`} role="status" aria-live="polite">{copyFeedback}</p>
-      {!editing && <button className="reset-brief-link" type="button" onClick={resetBrief}>Reset edits to original preview</button>}
+      <p className="copy-feedback" role="status" aria-live="polite">{copyFeedback}</p>
+      {manualCopyText && <label className="manual-copy"><span>Brief text for manual copying</span><textarea readOnly value={manualCopyText} onFocus={(event) => event.target.select()} /></label>}
     </section>
   )
 }

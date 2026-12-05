@@ -6,7 +6,9 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '..', '')
 
   return {
-    envDir: '..',
+    // VITE_* configuration lives in frontend/.env. BACKEND_URL is read from
+    // the repository root above for the development proxy.
+    envDir: '.',
     plugins: [react(), tailwindcss()],
     server: {
       host: '127.0.0.1',

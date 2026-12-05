@@ -1,7 +1,9 @@
 import HealthStatus from '../HealthStatus.jsx'
 import Button from '../common/Button.jsx'
 
-export default function Navbar({ menuOpen, onMenuToggle, onMenuClose, onStart }) {
+const modeLabels = { ai: 'AI-assisted', fallback: 'Local fallback', demo: 'Demo data' }
+
+export default function Navbar({ menuOpen, onMenuToggle, onMenuClose, onStart, executionMode }) {
   return (
     <header className="site-header">
       <div className="nav-wrap page-width">
@@ -16,8 +18,8 @@ export default function Navbar({ menuOpen, onMenuToggle, onMenuClose, onStart })
           <Button className="nav-mobile-cta" onClick={onStart}>Start analysis <span aria-hidden="true">↗</span></Button>
         </nav>
         <div className="nav-actions">
-          <span className="nav-health" title="Health endpoint only; analysis remains in demo mode"><HealthStatus /></span>
-          <span className="demo-pill">Demo mode</span>
+          <span className="nav-health" title="Health endpoint reports backend availability; analysis mode is shown separately"><HealthStatus /></span>
+          <span className={`demo-pill mode-pill mode-${executionMode || 'ready'}`}>{modeLabels[executionMode] || 'Backend analysis'}</span>
           <Button className="nav-cta" onClick={onStart}>Start analysis <span aria-hidden="true">↗</span></Button>
         </div>
         <button className="menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onClick={onMenuToggle}>

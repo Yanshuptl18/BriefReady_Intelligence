@@ -1,6 +1,6 @@
 # BriefReady Intelligence
 
-BriefReady Intelligence turns informal client project requests into structured, evidence-backed project briefs. The current frontend includes a clearly labeled demo workflow; it does not run real AI extraction or send request text to the backend. It keeps original wording visible, marks unresolved information as **To be confirmed**, and leaves review and editing with the user.
+BriefReady Intelligence turns informal client project requests into structured, evidence-backed project briefs. The frontend submits the selected request and domain to FastAPI, shows returned execution and verification modes, and keeps review, checklist progress, and brief edits under the user's control. A backend demonstration response remains visibly labeled as demonstration data.
 
 Tagline: **Clarity before commitment. Evidence before assumptions.**
 
@@ -34,16 +34,21 @@ National_Hackthon/
 │   │   │   ├── requirements/
 │   │   │   └── sections/
 │   │   ├── data/              # Explicit demonstration data
-│   │   ├── hooks/             # Demo workflow state
+│   │   ├── hooks/             # Analysis workflow state
 │   │   ├── services/          # Backend API client
 │   │   ├── utils/             # Brief formatting helpers
 │   │   ├── App.jsx
 │   │   └── main.jsx
 │   ├── package.json
 │   ├── package-lock.json
-│   └── vite.config.js
+│   ├── vite.config.js
+│   ├── e2e/                  # Playwright workflow, accessibility, and performance checks
+│   └── playwright.config.js
 ├── .env.example
 ├── .gitignore
+├── .github/workflows/ci.yml  # Backend, frontend, and browser CI
+├── BASELINE_REPORT.md
+├── EVALUATION_GUIDE.md
 ├── pytest.ini
 ├── main_refined.tex           # Original proposal source (unchanged)
 └── BriefReady_Round1_Proposal_202311088.pdf  # Original proposal (unchanged)
@@ -57,7 +62,7 @@ National_Hackthon/
 
 ## Configure the environment
 
-Copy `.env.example` to `backend/.env` to customize backend settings. Keep that file private; environment files are excluded from Git. The application runs without an API key: `ANALYSIS_MODE=auto` uses Gemini only when both a key and a model ID are configured, and otherwise uses local deterministic extraction. Set `ANALYSIS_MODE=fallback` to avoid external calls or `ANALYSIS_MODE=demo` for the pre-authored clothing-store example. The Vite development server proxies `/api` to `http://127.0.0.1:8000` by default; set `BACKEND_URL` before starting Vite to use another backend URL.
+Copy `.env.example` to `backend/.env` to customize backend settings. Keep that file private; environment files are excluded from Git. The application runs without an API key: `ANALYSIS_MODE=auto` uses Gemini only when both a key and a model ID are configured, and otherwise uses local deterministic extraction. Set `ANALYSIS_MODE=fallback` to avoid external calls or `ANALYSIS_MODE=demo` for the pre-authored clothing-store example. The Vite development server proxies `/api` to `http://127.0.0.1:8000` by default; set `BACKEND_URL` before starting Vite to use another backend URL. Frontend `VITE_API_BASE_URL` is optional and defaults to same-origin `/api` requests through that proxy. To configure it explicitly, copy `frontend/.env.example` to `frontend/.env` and set the backend origin, for example `VITE_API_BASE_URL=http://127.0.0.1:8000`. Never place provider keys in frontend environment variables.
 
 ## Install dependencies
 
@@ -89,11 +94,11 @@ Set-Location frontend
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal (normally `http://127.0.0.1:5173`). The Phase 2 frontend remains in demo mode and does not send request text to FastAPI. The backend's separate versioned analysis endpoint is documented below.
+Open the Vite URL shown in the terminal (normally `http://127.0.0.1:5173`). The frontend calls `GET /api/health` and `POST /api/v1/analyze`. If analysis fails, it preserves entered text and shows a safe error rather than substituting fabricated results.
 
-## Frontend demo mode
+## Frontend review workflow
 
-Load the clearly identified synthetic clothing-store example or enter any request and select a domain. The result screen always uses the separately bundled example output, regardless of the text or domain selected, and states this before the results. Filters, checklist progress, editing, and clipboard copy work in the browser. These results are not AI-generated, and checklist or brief edits are not saved permanently. PDF export is planned for a later phase.
+Load the sample request or enter a client request and select a domain. Requirements and questions can be filtered; deliverables can be checked off locally. The editable brief can be saved or reset in the current page, copied as text, or downloaded as a PDF. Local edits are not persisted after refresh. Mode badges and warnings come from the API response; fallback and demonstration output are never presented as AI output. Deterministic fallback is conservative and may miss context.
 
 ## Backend API
 
@@ -127,11 +132,24 @@ Evidence matching accepts literal quotes, or safe whitespace/ASCII case normaliz
 
 The frontend calls the legacy endpoint through Vite's `/api` proxy. FastAPI also allows direct browser requests from `http://localhost:5173` and `http://127.0.0.1:5173`.
 
-## Verify
+## Frontend checks
 
 ```powershell
 Set-Location frontend
+npm test
 npm run build
-Set-Location ..
+```
+
+Frontend tests mock the API and PDF save operation; they do not need a Gemini account, API key, or network connection.
+
+## Phase 8 evaluation
+
+The Playwright suite exercises UI modes, errors, editing, clipboard, real PDF output, a no-key FastAPI fallback workflow, keyboard focus, Axe accessibility checks, five viewport sizes, and fallback response timing at three request sizes. It starts a local backend with Gemini disabled. Install the browser once with `npx playwright install chromium`, then run `npm run test:e2e` in `frontend`.
+
+The CI workflow in `.github/workflows/ci.yml` runs the complete backend suite on Ubuntu/Python 3.12 plus frontend tests, build, and Playwright. See [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md) for a judge walkthrough and [BASELINE_REPORT.md](BASELINE_REPORT.md) for the Phase 8 baseline, final results, and local TestClient limitation.
+
+## Backend checks
+
+```powershell
 .\backend\.venv\Scripts\python.exe -m pytest backend\tests -q
 ```
