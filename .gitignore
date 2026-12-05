@@ -1,0 +1,27 @@
+# Private proposal documents
+*.pdf
+*.tex
+*.bib
+
+# Private documentation
+docs/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+dist/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Temporary files
+*.log
+.DS_Store
