@@ -1,10 +1,8 @@
-import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "benchmark" / "scripts"))
-
-from run_phase2_evaluation import PROMISE_SOURCE_TO_BINARY, map_nfr_prediction, map_promise_prediction
+from app.services.benchmark_mapping_service import (
+    PROMISE_SOURCE_TO_BINARY,
+    map_nfr_prediction,
+    map_promise_prediction,
+)
 
 
 def test_promise_source_mapping_preserves_all_twelve_classes_in_binary_scope():
