@@ -7,7 +7,7 @@ const domains = [
   ['ai_data_science', 'AI/Data Science'],
 ]
 
-export default function RequestInput({ request, onRequestChange, domain, onDomainChange, isAnalyzing, error, onAnalyze, onClear, onLoadExample }) {
+export default function RequestInput({ request, onRequestChange, domain, onDomainChange, isAnalyzing, error, onAnalyze, onClear, onLoadExample, onPreviewDemo }) {
   return (
     <section className="workspace-section page-width" id="workspace" aria-labelledby="workspace-title">
       <div className="workspace-heading">
@@ -15,7 +15,7 @@ export default function RequestInput({ request, onRequestChange, domain, onDomai
         <span className="draft-indicator"><span /> NEW DRAFT</span>
       </div>
       <form className="request-card" onSubmit={(event) => { event.preventDefault(); onAnalyze() }} noValidate>
-        <div className="request-card-head"><div><span className="step-chip">01</span><span className="field-title">Project request</span></div><button className="sample-link" type="button" onClick={onLoadExample} disabled={isAnalyzing}>Load example request <span aria-hidden="true">↗</span></button></div>
+        <div className="request-card-head"><div><span className="step-chip">01</span><span className="field-title">Project request</span></div><div className="request-sample-actions"><button className="sample-link" type="button" onClick={onLoadExample} disabled={isAnalyzing}>Load example request <span aria-hidden="true">↗</span></button>{onPreviewDemo && <button className="sample-link sample-link-muted" type="button" onClick={onPreviewDemo} disabled={isAnalyzing}>Preview demo</button>}</div></div>
         <label className="sr-only" htmlFor="request-input">Paste the original client request</label>
         <textarea id="request-input" value={request} onChange={(event) => onRequestChange(event.target.value)} maxLength={20000} disabled={isAnalyzing} placeholder="Paste the client’s message here. Keep their original wording so decisions can be reviewed in context." aria-invalid={Boolean(error)} aria-describedby={error ? 'request-error request-help' : 'request-help request-count'} />
         <div className="request-meta" id="request-help"><span>{request === SAMPLE_REQUEST ? 'Example request · submitted to the backend only when you analyze it.' : 'The message is sent to the configured backend when you choose Analyze request.'}</span><span id="request-count">{request.length.toLocaleString()} / 20,000</span></div>

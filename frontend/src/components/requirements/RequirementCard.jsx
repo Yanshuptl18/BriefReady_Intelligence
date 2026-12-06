@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import Badge from '../common/Badge.jsx'
+import { getReviewedRequirement } from '../../utils/requirementReview.js'
 
 const statusLabels = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' }
 const outcomeLabels = {
@@ -6,6 +8,8 @@ const outcomeLabels = {
   contradicted: 'Contradicted', insufficient_evidence: 'Insufficient evidence',
 }
 const outcomeTone = { supported: 'supported', partially_supported: 'partial', contradicted: 'contradicted', insufficient_evidence: 'insufficient' }
+const reviewLabels = { accepted: 'Accepted', clarification: 'Clarification needed', rejected: 'Rejected' }
+const reviewTones = { accepted: 'confirmed', clarification: 'unclear', rejected: 'contradicted' }
 const qualityLabels = {
   performance_response_time: 'Performance / response time',
   security_privacy: 'Security / privacy',
@@ -19,7 +23,14 @@ const qualityLabels = {
   compliance_auditability: 'Compliance / auditability',
 }
 
-export default function RequirementCard({ requirement, conflictingQuotes = [] }) {
+export default function RequirementCard({
+  requirement,
+  conflictingQuotes = [],
+  review,
+  onReviewChange,
+  isHighlighted = false,
+  onHighlightQuote,
+}) {
   const status = requirement.status
   const outcome = requirement.verification_outcome
   const contradicted = outcome === 'contradicted'
@@ -29,19 +40,173 @@ export default function RequirementCard({ requirement, conflictingQuotes = [] })
     : requirement.evidence_quote
       ? (requirement.evidence_match_type && requirement.evidence_match_type !== 'none' ? `SOURCE QUOTE · ${requirement.evidence_match_type}` : 'SOURCE STATEMENT')
       : status === 'missing' ? 'NOT SPECIFIED IN REQUEST' : 'NO VERIFIED SOURCE QUOTE'
+
+  const reviewed = getReviewedRequirement(requirement, review)
+  const [editing, setEditing] = useState(false)
+  const [draftTitle, setDraftTitle] = useState(reviewed.title)
+  const [draftDescription, setDraftDescription] = useState(reviewed.description)
+  const [editError, setEditError] = useState('')
+
+  useEffect(() => {
+    setDraftTitle(reviewed.title)
+    setDraftDescription(reviewed.description)
+    setEditing(false)
+    setEditError('')
+  }, [requirement.id, reviewed.title, reviewed.description])
+
+  function setDecision(decision) {
+    if (!onReviewChange) return
+    const nextDecision = reviewed.decision === decision ? null : decision
+    onReviewChange(requirement.id, {
+      decision: nextDecision,
+      title: reviewed.edited ? reviewed.title : undefined,
+      description: reviewed.edited ? reviewed.description : undefined,
+    })
+  }
+
+  function saveEdit(event) {
+    event.preventDefault()
+    if (!draftTitle.trim() || !draftDescription.trim()) {
+      setEditError('Both title and description are required.')
+      return
+    }
+    onReviewChange?.(requirement.id, {
+      decision: reviewed.decision || 'accepted',
+      title: draftTitle.trim(),
+      description: draftDescription.trim(),
+    })
+    setEditing(false)
+    setEditError('')
+  }
+
+  function resetReview() {
+    setEditing(false)
+    setEditError('')
+    onReviewChange?.(requirement.id, null)
+  }
+
+  const primaryQuote = quotes[0] || ''
+
   return (
-    <article className="requirement-card">
+    <article className={`requirement-card ${reviewed.decision === 'rejected' ? 'requirement-rejected' : ''} ${isHighlighted ? 'requirement-highlighted' : ''}`}>
       <div className="requirement-main">
-        <div className="requirement-title-row"><h4>{requirement.title}</h4><Badge tone={status}>{statusLabels[status] || status}</Badge>{requirement.needs_human_review && <Badge tone="review">Human review</Badge>}</div>
-        <p>{requirement.description}</p>
-        {requirement.non_functional_attribute && <p className="quality-attribute"><strong>Quality area:</strong> {qualityLabels[requirement.non_functional_attribute] || 'Non-functional quality'}</p>}
-        <div className="verification-row"><span className="verification-label">Evidence verification</span><Badge tone={outcomeTone[outcome]}>{outcomeLabels[outcome] || outcome}</Badge></div>
+        <div className="requirement-title-row">
+          <h4>{reviewed.title}</h4>
+          <Badge tone={status}>{statusLabels[status] || status}</Badge>
+          {requirement.needs_human_review && <Badge tone="review">Human review</Badge>}
+          {reviewed.decision && <Badge tone={reviewTones[reviewed.decision]}>{reviewLabels[reviewed.decision]}</Badge>}
+          {reviewed.edited && <Badge tone="ai">Edited</Badge>}
+        </div>
+        <p>{reviewed.description}</p>
+
+        {reviewed.edited && (
+          <div className="original-extracted-note">
+            <strong>Original extracted wording:</strong> {requirement.title} — {requirement.description}
+          </div>
+        )}
+
+        {requirement.non_functional_attribute && (
+          <p className="quality-attribute"><strong>Quality area:</strong> {qualityLabels[requirement.non_functional_attribute] || 'Non-functional quality'}</p>
+        )}
+
+        <div className="verification-row">
+          <span className="verification-label">Evidence verification</span>
+          <Badge tone={outcomeTone[outcome]}>{outcomeLabels[outcome] || outcome}</Badge>
+        </div>
         {requirement.verification_explanation && <p className="requirement-explanation">{requirement.verification_explanation}</p>}
         {requirement.confidence != null && <p className="confidence-note">Model confidence estimate: {Number(requirement.confidence).toFixed(2)} · uncalibrated</p>}
+
+        {editing && (
+          <form className="req-edit-form" onSubmit={saveEdit}>
+            <label htmlFor={`req-title-${requirement.id}`}>
+              <span>Reviewed title</span>
+              <input
+                id={`req-title-${requirement.id}`}
+                name={`req-title-${requirement.id}`}
+                type="text"
+                maxLength={180}
+                value={draftTitle}
+                onChange={(e) => { setDraftTitle(e.target.value); setEditError('') }}
+              />
+            </label>
+            <label htmlFor={`req-desc-${requirement.id}`}>
+              <span>Reviewed description</span>
+              <textarea
+                id={`req-desc-${requirement.id}`}
+                name={`req-desc-${requirement.id}`}
+                rows={3}
+                maxLength={1200}
+                value={draftDescription}
+                onChange={(e) => { setDraftDescription(e.target.value); setEditError('') }}
+              />
+            </label>
+            {editError && <p className="validation-message" role="alert">{editError}</p>}
+            <div className="req-edit-actions">
+              <button type="button" className="review-btn" onClick={() => { setEditing(false); setEditError('') }}>Cancel</button>
+              <button type="submit" className="review-btn review-btn-primary">Save edit</button>
+            </div>
+          </form>
+        )}
+
+        {onReviewChange && (
+          <div className="review-actions" role="group" aria-label={`Review actions for ${reviewed.title}`}>
+            <button
+              type="button"
+              className={`review-btn ${reviewed.decision === 'accepted' ? 'review-active-accept' : ''}`}
+              aria-pressed={reviewed.decision === 'accepted'}
+              onClick={() => setDecision('accepted')}
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              className={`review-btn ${reviewed.decision === 'clarification' ? 'review-active-clarify' : ''}`}
+              aria-pressed={reviewed.decision === 'clarification'}
+              onClick={() => setDecision('clarification')}
+            >
+              Needs clarification
+            </button>
+            <button
+              type="button"
+              className={`review-btn ${reviewed.decision === 'rejected' ? 'review-active-reject' : ''}`}
+              aria-pressed={reviewed.decision === 'rejected'}
+              onClick={() => setDecision('rejected')}
+            >
+              Reject
+            </button>
+            {!editing && (
+              <button
+                type="button"
+                className="review-btn"
+                onClick={() => { setDraftTitle(reviewed.title); setDraftDescription(reviewed.description); setEditing(true) }}
+              >
+                Edit wording
+              </button>
+            )}
+            {reviewed.hasReview && (
+              <button type="button" className="review-btn review-btn-reset" onClick={resetReview}>
+                Reset review
+              </button>
+            )}
+            {onHighlightQuote && primaryQuote && (
+              <button
+                type="button"
+                className={`review-btn ${isHighlighted ? 'review-active-source' : ''}`}
+                aria-pressed={isHighlighted}
+                onClick={() => onHighlightQuote(isHighlighted ? '' : primaryQuote)}
+              >
+                {isHighlighted ? 'Clear highlight' : 'Show in source'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
       <div className={`evidence-box ${requirement.evidence_quote ? '' : 'evidence-missing'}`}>
         <span className="evidence-label">{evidenceLabel}</span>
-        {quotes.length ? quotes.map((quote, index) => <blockquote key={`${index}-${quote}`}>“{quote}”</blockquote>) : <p>{contradicted ? 'The analysis identified conflicting directions, but could not verify the source wording.' : status === 'missing' ? 'This detail was not provided in the original request.' : 'No verified supporting quote is available for this requirement.'}</p>}
+        {quotes.length
+          ? quotes.map((quote, index) => <blockquote key={`${index}-${quote}`}>“{quote}”</blockquote>)
+          : <p>{contradicted ? 'The analysis identified conflicting directions, but could not verify the source wording.' : status === 'missing' ? 'This detail was not provided in the original request.' : 'No verified supporting quote is available for this requirement.'}</p>}
       </div>
     </article>
   )

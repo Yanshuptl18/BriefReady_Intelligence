@@ -1,10 +1,11 @@
-import { forwardRef, useState } from 'react'
+import { forwardRef, useMemo, useState } from 'react'
 import Badge from '../common/Badge.jsx'
 import Button from '../common/Button.jsx'
 import RequirementList from '../requirements/RequirementList.jsx'
 import ClarificationQuestions from '../questions/ClarificationQuestions.jsx'
 import DeliverablesChecklist from '../checklist/DeliverablesChecklist.jsx'
 import ProjectBrief from '../brief/ProjectBrief.jsx'
+import { applyReviewsToBrief, summarizeReviews } from '../../utils/requirementReview.js'
 
 const domainNames = {
   web_development: 'Web Development',
@@ -17,9 +18,42 @@ const modeInfo = {
   demo: { label: 'Demonstration data', tone: 'demo', message: 'This is pre-authored demonstration data, not an analysis of the submitted request.' },
 }
 
+function renderSourceWithHighlight(sourceText, quote) {
+  if (!quote || !sourceText) return sourceText
+  const index = sourceText.indexOf(quote)
+  if (index === -1) return sourceText
+  return (
+    <>
+      {sourceText.slice(0, index)}
+      <mark className="source-highlight">{sourceText.slice(index, index + quote.length)}</mark>
+      {sourceText.slice(index + quote.length)}
+    </>
+  )
+}
+
 const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({ analysis, sourceRequest, onStartNew, onBriefDirtyChange }, ref) {
   const [completed, setCompleted] = useState(() => new Set())
-  const [editableBrief, setEditableBrief] = useState(() => ({ ...analysis.project_brief }))
+  const [requirementReviews, setRequirementReviews] = useState({})
+  const [highlightedQuote, setHighlightedQuote] = useState('')
+  const [manualBrief, setManualBrief] = useState(null)
+  const [hasManualBriefEdits, setHasManualBriefEdits] = useState(false)
+
+  const reviewedBrief = useMemo(
+    () => applyReviewsToBrief(
+      analysis.project_brief,
+      analysis.requirements,
+      analysis.deliverables,
+      analysis.clarification_questions,
+      requirementReviews,
+    ),
+    [analysis, requirementReviews],
+  )
+  const reviewSummary = useMemo(
+    () => summarizeReviews(analysis.requirements, requirementReviews),
+    [analysis.requirements, requirementReviews],
+  )
+
+  const activeBrief = hasManualBriefEdits && manualBrief ? manualBrief : reviewedBrief
   const confirmedCount = analysis.requirements.filter((item) => item.status === 'confirmed').length
   const unclearCount = analysis.requirements.filter((item) => item.status === 'unclear').length
   const missingCount = analysis.requirements.filter((item) => item.status === 'missing').length
@@ -27,8 +61,35 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({ analysis, sour
   const modeWarning = analysis.mode_warning
   const requirementTitles = new Map(analysis.requirements.map((item) => [item.id, item.title]))
 
-  function saveBrief(nextBrief) {
-    setEditableBrief({ ...nextBrief })
+  function handleReviewChange(id, nextReview) {
+    setRequirementReviews((current) => {
+      const next = { ...current }
+      if (!nextReview || (!nextReview.decision && !nextReview.title && !nextReview.description)) {
+        delete next[id]
+      } else {
+        next[id] = nextReview
+      }
+      return next
+    })
+  }
+
+  function handleResetAllReviews() {
+    setRequirementReviews({})
+  }
+
+  function saveBrief(nextBrief, isReset = false) {
+    if (isReset) {
+      setManualBrief(null)
+      setHasManualBriefEdits(false)
+      return
+    }
+    setManualBrief({ ...nextBrief })
+    setHasManualBriefEdits(true)
+  }
+
+  function applyReviewsIntoManualBrief() {
+    setManualBrief(null)
+    setHasManualBriefEdits(false)
   }
 
   return (
@@ -47,22 +108,35 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({ analysis, sour
         <OverviewCard label="Unclear" value={unclearCount} note="Needs a more specific answer" tone="unclear" />
         <OverviewCard label="Missing" value={missingCount} note="Not specified in the request" tone="missing" />
       </div>
-      <div className="source-card">
-        <div className="source-heading"><div><span className="step-chip source-chip">SOURCE</span><h3>Original client request</h3></div><span className="source-lock">Sent to configured backend</span></div>
-        <blockquote>{sourceRequest}</blockquote>
+      <div className="review-split">
+        <div className="source-card">
+          <div className="source-heading"><div><span className="step-chip source-chip">SOURCE</span><h3>Original client request</h3></div><span className="source-lock">Read-only source</span></div>
+          <blockquote>{renderSourceWithHighlight(sourceRequest, highlightedQuote)}</blockquote>
+          {highlightedQuote && <button type="button" className="reset-brief-link source-clear-btn" onClick={() => setHighlightedQuote('')}>Clear source highlight</button>}
+        </div>
+        <RequirementList
+          requirements={analysis.requirements}
+          reviews={requirementReviews}
+          onReviewChange={handleReviewChange}
+          onResetAllReviews={handleResetAllReviews}
+          highlightedQuote={highlightedQuote}
+          onHighlightQuote={setHighlightedQuote}
+        />
       </div>
-      <RequirementList requirements={analysis.requirements} />
       <div className="decision-grid">
         <ClarificationQuestions questions={analysis.clarification_questions} requirements={analysis.requirements} />
         <DeliverablesChecklist items={analysis.deliverables} completed={completed} onChange={setCompleted} requirements={analysis.requirements} />
       </div>
       <ProjectBrief
-        brief={editableBrief}
-        originalBrief={analysis.project_brief}
+        brief={activeBrief}
+        originalBrief={reviewedBrief}
         domain={domainNames[analysis.domain] || analysis.domain}
         executionMode={analysis.execution_mode}
         requirements={analysis.requirements}
         requirementTitles={requirementTitles}
+        reviewSummary={reviewSummary}
+        hasManualBriefEdits={hasManualBriefEdits}
+        onSyncReviewsToBrief={applyReviewsIntoManualBrief}
         onSaveBrief={saveBrief}
         onStartNew={onStartNew}
         onDirtyChange={onBriefDirtyChange}

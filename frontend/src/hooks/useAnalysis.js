@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { SAMPLE_REQUEST } from '../data/demoData.js'
+import { DEMO_ANALYSIS_RESPONSE, SAMPLE_REQUEST } from '../data/demoData.js'
 import { analyzeRequest } from '../services/analysisService.js'
 
 export const INITIAL_DOMAIN = 'web_development'
@@ -28,6 +28,18 @@ export function useAnalysis() {
     setRequest(SAMPLE_REQUEST)
     setDomain(INITIAL_DOMAIN)
     setError('')
+  }
+
+  function loadDemoPreview() {
+    runId.current += 1
+    activeRun.current = false
+    setRequest(SAMPLE_REQUEST)
+    setDomain(INITIAL_DOMAIN)
+    setIsAnalyzing(false)
+    setError('')
+    setSourceRequest(SAMPLE_REQUEST)
+    setAnalysis(DEMO_ANALYSIS_RESPONSE)
+    return true
   }
 
   function reset() {
@@ -79,6 +91,6 @@ export function useAnalysis() {
 
   return {
     request, setRequest: updateRequest, domain, setDomain: updateDomain,
-    isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample,
+    isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample, loadDemoPreview,
   }
 }

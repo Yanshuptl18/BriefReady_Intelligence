@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BRIEF_FIELDS, executionModeLabel, formatBrief } from '../../utils/formatBrief.js'
 import { exportBriefPdf } from '../../utils/exportBriefPdf.js'
+import { formatReviewSummaryLine } from '../../utils/requirementReview.js'
 import Button from '../common/Button.jsx'
 
 function sameBrief(left, right) {
-  return BRIEF_FIELDS.every(({ key }) => String(left?.[key] ?? 'To be confirmed.') === String(right?.[key] ?? 'To be confirmed.'))
-}
-
-function completeBrief(brief) {
-  return Object.fromEntries(BRIEF_FIELDS.map(({ key }) => [key, String(brief?.[key] ?? 'To be confirmed.')]))
+  return BRIEF_FIELDS.every(({ key }) => String(left?.[key] ?? '') === String(right?.[key] ?? ''))
 }
 
 export default function ProjectBrief({
-  brief, originalBrief, domain, executionMode, onSaveBrief, onStartNew, onDirtyChange,
+  brief,
+  originalBrief,
+  domain,
+  executionMode,
+  reviewSummary = null,
+  hasManualBriefEdits = false,
+  onSyncReviewsToBrief,
+  onSaveBrief,
+  onStartNew,
+  onDirtyChange,
 }) {
-  const [savedBrief, setSavedBrief] = useState(() => completeBrief(brief))
-  const [draft, setDraft] = useState(() => completeBrief(brief))
+  const [savedBrief, setSavedBrief] = useState(brief)
+  const [draft, setDraft] = useState(brief)
   const [editing, setEditing] = useState(false)
   const [copyFeedback, setCopyFeedback] = useState('')
   const [manualCopyText, setManualCopyText] = useState('')
@@ -25,11 +31,11 @@ export default function ProjectBrief({
     () => !sameBrief(savedBrief, originalBrief) || (editing && !sameBrief(draft, savedBrief)),
     [savedBrief, originalBrief, editing, draft],
   )
+  const reviewSummaryLine = formatReviewSummaryLine(reviewSummary)
 
   useEffect(() => {
-    const completed = completeBrief(brief)
-    setSavedBrief(completed)
-    setDraft(completed)
+    setSavedBrief(brief)
+    setDraft(brief)
     setEditing(false)
     setValidationError('')
   }, [brief])
@@ -53,7 +59,7 @@ export default function ProjectBrief({
     const next = Object.fromEntries(BRIEF_FIELDS.map(({ key }) => [key, draft[key].trim()]))
     setSavedBrief(next)
     setDraft(next)
-    onSaveBrief(next)
+    onSaveBrief(next, false)
     setEditing(false)
     setValidationError('')
     setCopyFeedback('Your edits are saved in this page. They are not sent to the backend.')
@@ -67,17 +73,17 @@ export default function ProjectBrief({
 
   function resetBrief() {
     if (hasLocalChanges && !window.confirm('Discard your local brief edits and restore the generated version?')) return
-    const generated = completeBrief(originalBrief)
+    const generated = { ...originalBrief }
     setSavedBrief(generated)
     setDraft(generated)
-    onSaveBrief(generated)
+    onSaveBrief(generated, true)
     setEditing(false)
     setValidationError('')
     setCopyFeedback('Brief restored to the generated backend version.')
   }
 
   async function copyBrief() {
-    const text = formatBrief(current, { domain, executionMode })
+    const text = formatBrief(current, { domain, executionMode, reviewSummary })
     try {
       if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
       await navigator.clipboard.writeText(text)
@@ -91,7 +97,7 @@ export default function ProjectBrief({
 
   async function downloadPdf() {
     try {
-      const filename = await exportBriefPdf(current, { domain, executionMode })
+      const filename = await exportBriefPdf(current, { domain, executionMode, reviewSummary })
       setCopyFeedback(`PDF downloaded: ${filename}`)
     } catch {
       setCopyFeedback('The PDF could not be generated in this browser. You can still copy the brief text.')
@@ -101,26 +107,90 @@ export default function ProjectBrief({
   return (
     <section className="brief-panel" aria-labelledby="brief-title">
       <div className="brief-heading">
-        <div><p className="eyebrow">HUMAN-REVIEWED DRAFT</p><h3 id="brief-title">Project Brief</h3><p>Human-reviewed draft — ready for refinement. Edit this copy in your browser; the analysis response stays unchanged.</p></div>
+        <div>
+          <p className="eyebrow">HUMAN-REVIEWED DRAFT</p>
+          <h3 id="brief-title">Project Brief</h3>
+          <p>Edit this copy in your browser. Backend results stay unchanged.{reviewSummaryLine ? ` ${reviewSummaryLine}.` : ''}</p>
+        </div>
         <span className="brief-draft-tag">{executionModeLabel(executionMode)} · DRAFT</span>
       </div>
+      {hasManualBriefEdits && reviewSummary?.reviewedCount > 0 && onSyncReviewsToBrief && (
+        <div className="brief-sync-note">
+          <span>Requirement review updates are available while keeping your manual brief edits safe.</span>
+          <button type="button" className="reset-brief-link" onClick={onSyncReviewsToBrief}>Apply requirement reviews to brief</button>
+        </div>
+      )}
       {editing ? (
         <form className="brief-editor" onSubmit={saveChanges}>
-          <div className="editor-grid">{BRIEF_FIELDS.map(({ key, label }) => { const fieldId = `brief-editor-${key}`; return <div className={`editor-field editor-${key}`} key={key}><label htmlFor={fieldId}><span>{label}</span></label><textarea id={fieldId} name={key} value={draft[key] ?? ''} maxLength={5000} onChange={(event) => { setDraft((currentDraft) => ({ ...currentDraft, [key]: event.target.value })); setValidationError('') }} rows={key === 'project_overview' || key === 'budget' || key === 'timeline' ? 2 : 4} /></div> })}</div>
+          <div className="editor-grid">
+            {BRIEF_FIELDS.map(({ key, label }) => (
+              <label className={`editor-field editor-${key}`} key={key} htmlFor={`brief-editor-${key}`}>
+                <span>{label}</span>
+                <textarea
+                  id={`brief-editor-${key}`}
+                  name={key}
+                  value={draft[key] ?? ''}
+                  maxLength={5000}
+                  onChange={(event) => {
+                    setDraft((currentDraft) => ({ ...currentDraft, [key]: event.target.value }))
+                    setValidationError('')
+                  }}
+                  rows={key === 'project_overview' || key === 'budget' || key === 'timeline' ? 2 : 4}
+                />
+              </label>
+            ))}
+          </div>
           {validationError && <p className="validation-message" role="alert">{validationError}</p>}
-          <div className="editor-actions"><Button type="button" variant="quiet" onClick={cancelChanges}>Cancel edits</Button><Button type="submit">Save changes <span aria-hidden="true">✓</span></Button></div>
+          <div className="editor-actions">
+            <Button type="button" variant="quiet" onClick={cancelChanges}>Cancel edits</Button>
+            <Button type="submit">Save changes <span aria-hidden="true">✓</span></Button>
+          </div>
         </form>
       ) : (
-        <div className="brief-content">{BRIEF_FIELDS.map(({ key, label }) => <article className="brief-field" key={key}><h4>{label}</h4><p>{savedBrief[key] || 'To be confirmed.'}</p></article>)}</div>
+        <div className="brief-content">
+          {BRIEF_FIELDS.map(({ key, label }) => (
+            <article className="brief-field" key={key}>
+              <h4>{label}</h4>
+              <p>{savedBrief[key] || 'To be confirmed.'}</p>
+            </article>
+          ))}
+        </div>
       )}
       <div className="brief-actions">
         <div className="brief-actions-left">
-          {editing ? <Button type="button" variant="quiet" onClick={resetBrief}>Reset to generated</Button> : <><Button type="button" variant="quiet" onClick={() => { setDraft({ ...savedBrief }); setEditing(true); setCopyFeedback(''); setManualCopyText('') }}>Edit brief <span aria-hidden="true">✎</span></Button><Button type="button" variant="quiet" onClick={resetBrief} disabled={!hasLocalChanges}>Reset to generated</Button></>}
+          {editing ? (
+            <Button type="button" variant="quiet" onClick={resetBrief}>Reset to generated</Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="quiet"
+                onClick={() => {
+                  setDraft({ ...savedBrief })
+                  setEditing(true)
+                  setCopyFeedback('')
+                  setManualCopyText('')
+                }}
+              >
+                Edit brief <span aria-hidden="true">✎</span>
+              </Button>
+              <Button type="button" variant="quiet" onClick={resetBrief} disabled={!hasLocalChanges}>Reset to generated</Button>
+            </>
+          )}
         </div>
-        <div className="brief-actions-right"><Button type="button" variant="quiet" onClick={onStartNew}>Start new analysis</Button><Button type="button" variant="quiet" onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button><Button type="button" onClick={downloadPdf}>Download PDF <span aria-hidden="true">↓</span></Button></div>
+        <div className="brief-actions-right">
+          <Button type="button" variant="quiet" onClick={onStartNew}>Start new analysis</Button>
+          <Button type="button" variant="quiet" onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button>
+          <Button type="button" onClick={downloadPdf}>Download PDF <span aria-hidden="true">↓</span></Button>
+        </div>
       </div>
       <p className="copy-feedback" role="status" aria-live="polite">{copyFeedback}</p>
-      {manualCopyText && <div className="manual-copy"><label htmlFor="brief-manual-copy"><span>Brief text for manual copying</span></label><textarea id="brief-manual-copy" name="brief_manual_copy" readOnly value={manualCopyText} onFocus={(event) => event.target.select()} /></div>}
+      {manualCopyText && (
+        <label className="manual-copy" htmlFor="manual-copy-brief">
+          <span>Brief text for manual copying</span>
+          <textarea id="manual-copy-brief" name="manual_copy_brief" readOnly value={manualCopyText} onFocus={(event) => event.target.select()} />
+        </label>
+      )}
     </section>
   )
 }

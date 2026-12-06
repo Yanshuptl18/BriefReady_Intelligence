@@ -8,7 +8,7 @@ import EmptyState from './components/common/EmptyState.jsx'
 import { useAnalysis } from './hooks/useAnalysis.js'
 
 export default function App() {
-  const { request, setRequest, domain, setDomain, isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample } = useAnalysis()
+  const { request, setRequest, domain, setDomain, isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample, loadDemoPreview } = useAnalysis()
   const [menuOpen, setMenuOpen] = useState(false)
   const [hasLocalBriefChanges, setHasLocalBriefChanges] = useState(false)
   const analysisRef = useRef(null)
@@ -24,6 +24,13 @@ export default function App() {
     if (didAnalyze) window.requestAnimationFrame(() => analysisRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
   }
 
+  function handlePreviewDemo() {
+    if (hasLocalBriefChanges && !window.confirm('Discard your local brief edits and load the demonstration sample?')) return
+    setHasLocalBriefChanges(false)
+    loadDemoPreview()
+    window.requestAnimationFrame(() => analysisRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+  }
+
   function handleReset() {
     if (hasLocalBriefChanges && !window.confirm('Discard your local brief edits and start a new analysis?')) return
     setHasLocalBriefChanges(false)
@@ -36,7 +43,7 @@ export default function App() {
       <Navbar menuOpen={menuOpen} onMenuToggle={() => setMenuOpen((open) => !open)} onMenuClose={() => setMenuOpen(false)} onStart={focusRequest} executionMode={analysis?.execution_mode} />
       <main>
         <HeroSection onStart={focusRequest} />
-        <RequestInput request={request} onRequestChange={setRequest} domain={domain} onDomainChange={setDomain} isAnalyzing={isAnalyzing} error={error} onAnalyze={handleAnalyze} onClear={handleReset} onLoadExample={loadExample} />
+        <RequestInput request={request} onRequestChange={setRequest} domain={domain} onDomainChange={setDomain} isAnalyzing={isAnalyzing} error={error} onAnalyze={handleAnalyze} onClear={handleReset} onLoadExample={loadExample} onPreviewDemo={handlePreviewDemo} />
         {analysis ? <AnalysisWorkspace key={analysis.analysis_id} ref={analysisRef} analysis={analysis} sourceRequest={sourceRequest} onStartNew={handleReset} onBriefDirtyChange={setHasLocalBriefChanges} /> : isAnalyzing ? (
           <section className="loading-section" aria-live="polite" role="status">
             <span className="loading-spinner" aria-hidden="true" />

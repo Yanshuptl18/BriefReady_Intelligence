@@ -44,10 +44,44 @@ def build_project_brief(
         functional = [item for item in functional if _normalize(item.description) != _normalize(overview_item.description)]
     objective_text = _numbered(objectives, "OBJ") or TO_BE_CONFIRMED
     functional_text = _numbered(functional, "FR") or TO_BE_CONFIRMED
+    unclear_functional = _unique_items([
+        item for item in open_items
+        if item.category in {RequirementCategory.FUNCTIONAL, RequirementCategory.DELIVERABLE, RequirementCategory.UNCLEAR}
+        and item.verification_outcome is not VerificationOutcome.CONTRADICTED
+        and not _is_planning_only(item)
+    ])
+    if unclear_functional:
+        unclear_block = "Unclear or missing scope (To be confirmed)\n" + "\n".join(
+            f"- {_clean(item.title)}: To be confirmed." for item in unclear_functional
+        )
+        functional_text = "\n\n".join(
+            part for part in (functional_text if functional_text != TO_BE_CONFIRMED else "", unclear_block) if part
+        )
     excluded = _excluded_scope(requirements)
     if excluded:
-        functional_text = ("\n".join(part for part in (functional_text if functional_text != TO_BE_CONFIRMED else "", "Explicit exclusions\n" + "\n".join(f"- {line}" for line in excluded)) if part))
+        functional_text = "\n\n".join(
+            part for part in (functional_text if functional_text != TO_BE_CONFIRMED else "", "Explicit exclusions\n" + "\n".join(f"- {line}" for line in excluded)) if part
+        )
+    conflicts = _conflict_items(requirements, excluded)
+    if conflicts:
+        functional_text = "\n\n".join(
+            part for part in (functional_text if functional_text != TO_BE_CONFIRMED else "", "Conflicts to resolve\n" + "\n".join(f"- {line}" for line in conflicts)) if part
+        )
+
     non_functional_text = _numbered(non_functional, "NFR") or TO_BE_CONFIRMED
+    unclear_nfr = _unique_items([
+        item for item in open_items
+        if item.category is RequirementCategory.NON_FUNCTIONAL
+        and item.verification_outcome is not VerificationOutcome.CONTRADICTED
+    ])
+    if unclear_nfr:
+        nfr_block = "Unclear quality expectations (To be confirmed)\n" + "\n".join(
+            f"- {_clean(item.title)}: To be confirmed." for item in unclear_nfr
+        )
+        non_functional_text = "\n\n".join(
+            part for part in (non_functional_text if non_functional_text != TO_BE_CONFIRMED else "", nfr_block) if part
+        )
+
     role_names = _dedupe(
         [name for item in roles if (name := _role_name(item.description))]
         + _roles_from_source(original_text)
@@ -59,8 +93,15 @@ def build_project_brief(
         if item.category in {
             RequirementCategory.INTEGRATION, RequirementCategory.CONSTRAINT,
             RequirementCategory.PLATFORM, RequirementCategory.MISSING_INFORMATION,
+            RequirementCategory.DEPENDENCY_ASSUMPTION,
         } and _is_technical(item):
             technical_lines.append(f"{_clean(item.title)}: To be confirmed.")
+    blocking_risks = [
+        f"Blocking decision: {_clean(item.question)}"
+        for item in questions
+        if item.priority is QuestionPriority.BLOCKING
+    ]
+    technical_lines.extend(blocking_risks)
     technical_text = "\n".join(_dedupe(technical_lines)) or TO_BE_CONFIRMED
 
     deliverable_text = "\n".join(
@@ -94,8 +135,10 @@ def _is_supported(item: Requirement) -> bool:
 
 
 def _is_technical(item: Requirement) -> bool:
+    if item.category is RequirementCategory.DEPENDENCY_ASSUMPTION:
+        return True
     text = f"{item.title} {item.description}".casefold()
-    return any(term in text for term in ("payment", "provider", "integration", "platform", "database", "hosting", "api"))
+    return any(term in text for term in ("payment", "provider", "integration", "platform", "database", "hosting", "api", "depend"))
 
 
 def _excluded_scope(requirements: list[Requirement]) -> list[str]:
@@ -109,6 +152,21 @@ def _excluded_scope(requirements: list[Requirement]) -> list[str]:
         label = _clean(item.title)
         label = re.sub(r"^(?:explicit exclusion|conflict):\s*", "", label, flags=re.I)
         output.append(f"{label} is excluded from the requested scope.")
+    return _dedupe(output)
+
+
+def _conflict_items(requirements: list[Requirement], excluded: list[str]) -> list[str]:
+    excluded_norm = {_normalize(line) for line in excluded}
+    output = []
+    for item in requirements:
+        if item.verification_outcome is not VerificationOutcome.CONTRADICTED:
+            continue
+        label = _clean(item.title)
+        clean_label = re.sub(r"^(?:explicit exclusion|conflict):\s*", "", label, flags=re.I)
+        if any(_normalize(clean_label) in ex for ex in excluded_norm):
+            continue
+        detail = _clean(item.description)
+        output.append(f"{clean_label}: {detail}")
     return _dedupe(output)
 
 

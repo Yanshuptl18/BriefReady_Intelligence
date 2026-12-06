@@ -242,4 +242,58 @@ describe('BriefReady analysis workflow', () => {
     expect(screen.queryByRole('heading', { name: 'Your brief, before the build.' })).toBeNull()
     expect(screen.getByLabelText('Paste the original client request').value).toBe('')
   })
+
+  it('opens a clearly labelled demo preview without calling the backend', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ status: 'ok', llm_enabled: false, analysis_mode: 'fallback', llm_provider: 'gemini', model: 'fallback' }),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: /Preview demo/ }))
+
+    expect(await screen.findByText('Demonstration data', { selector: '.badge' })).toBeTruthy()
+    expect(screen.getAllByText(/pre-authored demonstration data/i).length).toBeGreaterThanOrEqual(1)
+    const analyzeCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/analyze'))
+    expect(analyzeCalls).toHaveLength(0)
+  })
+
+  it('supports requirement review, source quote highlighting, and brief sync while preserving source evidence', async () => {
+    installBackend()
+    const user = userEvent.setup()
+    render(<App />)
+    await submitRequest(user)
+
+    const cards = await waitFor(() => {
+      const nodes = document.querySelectorAll('.requirement-card')
+      expect(nodes.length).toBeGreaterThanOrEqual(2)
+      return nodes
+    })
+
+    const sourceBlockquote = document.querySelector('.source-card blockquote')
+    const originalSourceText = sourceBlockquote.textContent
+
+    const firstCard = cards[0]
+    await user.click(within(firstCard).getByRole('button', { name: 'Show in source' }))
+    expect(document.querySelector('mark.source-highlight')?.textContent).toBe('I need a website for my business.')
+    expect(document.querySelector('.source-card blockquote').textContent).toBe(originalSourceText)
+
+    await user.click(within(firstCard).getByRole('button', { name: 'Edit wording' }))
+    const editBoxes = firstCard.querySelectorAll('.req-edit-form input, .req-edit-form textarea')
+    await user.clear(editBoxes[1])
+    await user.type(editBoxes[1], 'Client needs a responsive 5-page business website.')
+    await user.click(within(firstCard).getByRole('button', { name: 'Save edit' }))
+
+    expect(within(firstCard).getByText(/Original extracted wording:/)).toBeTruthy()
+    expect(firstCard.querySelector('.evidence-box blockquote').textContent).toContain('I need a website for my business.')
+    expect(document.querySelector('.review-summary-bar')?.textContent).toMatch(/1 of 2 reviewed/)
+    expect(screen.getAllByText(/Client needs a responsive 5-page business website\./).length).toBeGreaterThanOrEqual(1)
+
+    await user.click(screen.getByRole('button', { name: /Download PDF/ }))
+    expect(exportBriefPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ objectives: expect.stringContaining('responsive 5-page business website') }),
+      expect.objectContaining({ reviewSummary: expect.objectContaining({ reviewedCount: 1, edited: 1 }) }),
+    )
+  })
 })

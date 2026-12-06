@@ -380,3 +380,57 @@ def test_fallback_analysis_integrates_questions_checklist_and_schema_valid_brief
     assert parsed.project_brief.budget == "To be confirmed."
     assert parsed.project_brief.open_questions != "To be confirmed."
 
+
+def test_project_brief_surfaces_conflicts_unclear_nfr_and_blocking_risks():
+    from app.schemas.question import ClarificationQuestion, QuestionPriority
+    from app.services.project_brief_service import build_project_brief
+
+    requirements = [
+        req(
+            "fr-public",
+            "Public website access",
+            "Every page must stay openly accessible to visitors.",
+            status=RequirementStatus.UNCLEAR,
+            outcome=VerificationOutcome.CONTRADICTED,
+            quote="Every page must stay openly accessible to visitors.",
+        ),
+        req(
+            "nfr-fast",
+            "Fast loading speed",
+            "Site should load fast under traffic.",
+            category=RequirementCategory.NON_FUNCTIONAL,
+            status=RequirementStatus.UNCLEAR,
+            outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+            quote="should load fast",
+        ),
+        req(
+            "dep-crm",
+            "External CRM API dependency",
+            "Requires client-provided CRM credentials before launch.",
+            category=RequirementCategory.DEPENDENCY_ASSUMPTION,
+            status=RequirementStatus.CONFIRMED,
+            outcome=VerificationOutcome.SUPPORTED,
+            quote="integrate with our CRM",
+        ),
+    ]
+    questions = [
+        ClarificationQuestion(
+            id="q-access",
+            question="Should pages be completely public or restricted to approved members?",
+            priority=QuestionPriority.BLOCKING,
+            related_requirement_id="fr-public",
+        )
+    ]
+
+    brief = build_project_brief(
+        "Anyone can view every page without logging in. Only approved members can log in. Site should load fast and integrate with our CRM.",
+        requirements,
+        [],
+        questions,
+    )
+
+    assert "Conflicts to resolve" in brief.functional_requirements
+    assert "Unclear quality expectations (To be confirmed)" in brief.non_functional_requirements
+    assert "Requires client-provided CRM credentials before launch." in brief.technical_considerations
+    assert "Blocking decision: Should pages be completely public or restricted to approved members?" in brief.technical_considerations
+

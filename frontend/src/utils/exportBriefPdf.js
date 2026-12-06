@@ -1,6 +1,7 @@
 import { BRIEF_FIELDS } from './formatBrief.js'
+import { formatReviewSummaryLine } from './requirementReview.js'
 
-export async function exportBriefPdf(brief, { domain = '', executionMode = '', date = new Date() } = {}) {
+export async function exportBriefPdf(brief, { domain = '', executionMode = '', reviewSummary = null, date = new Date() } = {}) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -13,20 +14,20 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', d
   function newPage(first = false) {
     if (!first) doc.addPage()
     doc.setFillColor(24, 66, 52)
-    doc.rect(0, 0, pageWidth, first ? 34 : 18, 'F')
+    doc.rect(0, 0, pageWidth, first ? 38 : 18, 'F')
     doc.setTextColor(255, 255, 255)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(first ? 11 : 9)
     doc.text('BRIEFREADY INTELLIGENCE', margin, 11)
     if (first) {
       doc.setFontSize(20)
-      doc.text('Project brief', margin, 23)
+      doc.text('Project brief', margin, 22)
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(9)
-      doc.text('Human-reviewed draft', margin, 28)
+      doc.text('Human-reviewed draft', margin, 27.5)
       const metadata = [domain, executionModeLabel(executionMode), date.toLocaleDateString()].filter(Boolean).join('  |  ')
       doc.text(pdfText(metadata), margin, 33)
-      y = 49
+      y = 50
     } else {
       y = 27
     }
@@ -36,6 +37,17 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', d
   }
 
   newPage(true)
+  const reviewLine = formatReviewSummaryLine(reviewSummary)
+  if (reviewLine) {
+    doc.setFont('helvetica', 'italic')
+    doc.setFontSize(9)
+    doc.setTextColor(72, 102, 86)
+    doc.text(pdfText(reviewLine), margin, y - 4, { maxWidth: contentWidth })
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.setTextColor(42, 58, 50)
+    y += 4
+  }
   for (const field of BRIEF_FIELDS) {
     const title = field.label.toUpperCase()
     const body = pdfText(String(brief?.[field.key] || 'To be confirmed.'))
@@ -52,7 +64,7 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', d
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(10)
     }
-    if (y + 14 > footerY) newPage()
+    if (y + 20 > footerY) newPage()
     drawSectionHeading()
     for (const line of lines) {
       if (y + 5 > footerY) {

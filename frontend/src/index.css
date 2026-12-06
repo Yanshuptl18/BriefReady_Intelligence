@@ -114,6 +114,9 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .request-card { padding: 21px 22px 18px; border: 1px solid #e1e9e4; border-radius: 10px; background: #fff; box-shadow: var(--shadow); }
 .request-card-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 13px; }
 .request-card-head > div, .domain-control label { display: flex; align-items: center; gap: 9px; }
+.request-sample-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.sample-link-muted { color: #56645e; }
+.sample-link-muted:hover { color: #192622; }
 .step-chip { width: 25px; height: 25px; display: inline-grid; flex: 0 0 auto; place-items: center; border-radius: 7px; color: #2c775c; background: #e9f4ed; font-size: 8px; font-weight: 800; letter-spacing: .5px; }
 .step-chip-muted { color: #4e5c54; background: #f0f4f1; }
 .field-title { font-size: 12px; font-weight: 700; }
@@ -175,14 +178,41 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .overview-confirmed .overview-icon { color: #397d60; }
 .overview-unclear .overview-icon { color: #9a7947; }
 .overview-missing .overview-icon { color: #818a85; }
+.review-split { display: grid; grid-template-columns: 1fr; gap: 22px; margin: 15px 0 38px; align-items: start; }
+@media (min-width: 1080px) {
+  .review-split { grid-template-columns: minmax(290px, 0.85fr) minmax(0, 1.35fr); gap: 24px; }
+  .review-split .source-card { position: sticky; top: 90px; max-height: calc(100vh - 116px); overflow-y: auto; margin: 0; }
+}
 .source-card { margin: 15px 0 34px; padding: 17px 19px; border: 1px solid #e2e9e5; border-radius: 8px; background: #fff; }
 .source-heading { align-items: center; }
 .source-heading > div { display: flex; align-items: center; gap: 9px; }
 .source-chip { width: auto; padding-inline: 8px; }
 .source-heading h3 { margin: 0; font-size: 12px; }
 .source-lock { color: #56645e; font-size: 9px; }
-.source-card blockquote { margin: 13px 0 0; padding: 13px 15px; border-left: 2px solid #68a987; border-radius: 0 5px 5px 0; color: #53615a; background: #f6f9f7; font-size: 11px; line-height: 1.75; }
+.source-clear-btn { padding: 3px 8px; border: 1px solid #c9d5ce; border-radius: 4px; background: #f6f9f7; color: #36453e; font-size: 10px; font-weight: 600; cursor: pointer; }
+.source-clear-btn:hover { background: #eaf1ed; }
+.source-card blockquote { margin: 13px 0 0; padding: 13px 15px; border-left: 2px solid #68a987; border-radius: 0 5px 5px 0; color: #53615a; background: #f6f9f7; font-size: 11px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.source-highlight { background: #fff0b3; color: #192622; padding: 1px 2px; border-radius: 3px; }
 .requirements-section { margin: 0 0 38px; }
+.review-split .requirements-section { margin: 0; }
+.review-summary-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 10px 0 14px; padding: 9px 13px; border: 1px solid #dce6e0; border-radius: 6px; background: #f6f9f7; font-size: 11px; color: #3d4d46; }
+.requirement-highlighted { border-color: #1a6b48; box-shadow: 0 0 0 2px rgba(26, 107, 72, 0.16); }
+.requirement-rejected { opacity: 0.72; background: #fafbfa; }
+.original-extracted-note { margin: 6px 0 0; font-size: 10px; color: #5b6962; font-style: italic; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.review-btn { padding: 4px 9px; border: 1px solid #cfd9d3; border-radius: 4px; background: #fff; color: #35443d; font-size: 10px; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.review-btn:hover { background: #f2f7f4; border-color: #9db3a7; }
+.review-btn:focus-visible, .source-clear-btn:focus-visible { outline: 2px solid #1a6b48; outline-offset: 2px; }
+.review-btn.review-active-accept, .review-btn.review-active-accepted { background: #e6f4ec; border-color: #2f855a; color: #1d5b3b; }
+.review-btn.review-active-clarify, .review-btn.review-active-clarification { background: #fef7e0; border-color: #b7791f; color: #744210; }
+.review-btn.review-active-reject, .review-btn.review-active-rejected { background: #fdecec; border-color: #c53030; color: #822727; }
+.review-btn.review-active-source { background: #e9f2fe; border-color: #2b6cb0; color: #1e4e8c; }
+.review-btn.review-btn-reset { border-style: dashed; color: #56645e; }
+.req-edit-form { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.req-edit-form label { font-size: 10px; font-weight: 600; color: #44534c; }
+.req-edit-form input, .req-edit-form textarea { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #c6d3cc; border-radius: 5px; font: inherit; font-size: 11px; color: #192622; background: #fff; }
+.req-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.brief-sync-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; padding: 9px 13px; border: 1px solid #e6d7a7; border-radius: 6px; background: #fffbeb; font-size: 11px; color: #664d03; }
 .section-title-row { align-items: center; margin-bottom: 15px; }
 .section-title-row h3, .panel-heading h3, .brief-heading h3 { margin: 0 0 5px; font-size: 18px; letter-spacing: -.45px; }
 .section-title-row p:not(.eyebrow) { font-size: 10px; }
@@ -394,8 +424,9 @@ h1, h2, h3, h4, p { margin-top: 0; }
   .workspace-heading > div > p:last-child { max-width: 280px; font-size: 10px; }
   .draft-indicator { font-size: 7px; }
   .request-card { padding: 16px 13px 14px; }
-  .request-card-head { align-items: start; }
-  .request-card-head .sample-link { max-width: 117px; text-align: right; font-size: 9px; }
+  .request-card-head { align-items: start; flex-wrap: wrap; }
+  .request-sample-actions { width: 100%; justify-content: flex-start; }
+  .request-card-head .sample-link { max-width: none; text-align: left; font-size: 10px; }
   .request-card textarea { min-height: 142px; font-size: 11px; }
   .request-meta { font-size: 8px; }
   .request-controls { align-items: stretch; flex-direction: column; }

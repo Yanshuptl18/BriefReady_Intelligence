@@ -1,3 +1,5 @@
+import { formatReviewSummaryLine } from './requirementReview.js'
+
 export const BRIEF_FIELDS = [
   { key: 'project_overview', label: 'Project overview' },
   { key: 'objectives', label: 'Objectives' },
@@ -12,7 +14,7 @@ export const BRIEF_FIELDS = [
   { key: 'open_questions', label: 'Open questions' },
 ]
 
-export function formatBrief(brief, { domain = '', executionMode = '', date = new Date() } = {}) {
+export function formatBrief(brief, { domain = '', executionMode = '', reviewSummary = null, date = new Date() } = {}) {
   const lines = [
     'BRIEFREADY INTELLIGENCE',
     'PROJECT BRIEF',
@@ -20,6 +22,8 @@ export function formatBrief(brief, { domain = '', executionMode = '', date = new
   ]
   if (domain) lines.push(`Project domain: ${domain}`)
   if (executionMode) lines.push(`Analysis mode: ${executionModeLabel(executionMode)}`)
+  const reviewLine = formatReviewSummaryLine(reviewSummary)
+  if (reviewLine) lines.push(reviewLine)
   for (const { key, label } of BRIEF_FIELDS) {
     lines.push('', label.toUpperCase(), String(brief?.[key] || 'To be confirmed.'))
   }

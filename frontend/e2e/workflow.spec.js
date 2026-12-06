@@ -241,3 +241,33 @@ for (const width of [1440, 1280, 768, 390, 360]) {
     await expect(page.getByRole('button', { name: /Download PDF/ })).toBeVisible()
   })
 }
+
+test('previews demo data without backend call, reviews requirements, highlights source, and exports reviewed PDF', async ({ page }) => {
+  await page.route('**/api/v1/analyze', (route) => route.abort('failed'))
+  await page.goto('/')
+  await page.getByRole('button', { name: /Preview demo/ }).click()
+
+  await expect(page.getByText('Demonstration data', { exact: true }).first()).toBeVisible()
+  const cards = page.locator('.requirement-card')
+  expect(await cards.count()).toBeGreaterThanOrEqual(2)
+
+  const firstCard = cards.first()
+  await firstCard.getByRole('button', { name: 'Show in source' }).click()
+  await expect(page.locator('.source-card blockquote mark.source-highlight')).toBeVisible()
+
+  await firstCard.getByRole('button', { name: 'Edit wording' }).click()
+  const boxes = firstCard.locator('.req-edit-form input, .req-edit-form textarea')
+  await boxes.nth(1).fill('Customers browse clothing products by category and size.')
+  await firstCard.getByRole('button', { name: 'Save edit' }).click()
+
+  await expect(firstCard.getByText(/Original extracted wording:/)).toBeVisible()
+  await expect(page.locator('.brief-panel')).toContainText('Customers browse clothing products by category and size.')
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Download PDF/ }).click()
+  const download = await downloadPromise
+  const path = await download.path()
+  const pdf = await readFile(path)
+  expect(pdfTextContent(pdf)).toContain('Customers browse clothing products by category and size.')
+  expect(pdfTextContent(pdf)).toContain('Reviewer actions:')
+})
