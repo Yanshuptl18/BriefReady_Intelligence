@@ -1,0 +1,69 @@
+{
+  "rubric": [
+    {
+      "criterion": "Core workflow end-to-end",
+      "confidence": "medium",
+      "evidence": "Frontend unit/build, deterministic workflow structure on 55 synthetic cases, evidence quote checks; API TestClient and Playwright not verified.",
+      "deductions": "No complete deployed run; API integration and browser E2E remain unverified.",
+      "max_score": 30,
+      "local_score": 21,
+      "conditional_score": 25
+    },
+    {
+      "criterion": "Technical depth and reliability",
+      "confidence": "medium",
+      "evidence": "FastAPI/Pydantic, provider-independent adapter, fallback/demo modes, 186 backend tests, zero-failure local evaluation.",
+      "deductions": "Low benchmark recall, local socket test limitation, unverified production settings and provider failure behavior on deployment.",
+      "max_score": 25,
+      "local_score": 17,
+      "conditional_score": 21
+    },
+    {
+      "criterion": "Progress against Round 1 plan",
+      "confidence": "medium",
+      "evidence": "Proposal workflow maps to requirement extraction, evidence, status, questions, checklist, editable brief and PDF; these exist in source.",
+      "deductions": "Unverified end-to-end operation; no independently verified full-workflow gold set; future roadmap items are not implementation evidence.",
+      "max_score": 20,
+      "local_score": 14,
+      "conditional_score": 16
+    },
+    {
+      "criterion": "Three Round 3 improvements",
+      "confidence": "low",
+      "evidence": "Evidence reliability, scope intelligence and usability are substantial directions and have related implementation work.",
+      "deductions": "The three improvements are not all demonstrated as complete, measured Round 3 deliverables; proposal evidence is limited.",
+      "max_score": 15,
+      "local_score": 10,
+      "conditional_score": 11
+    },
+    {
+      "criterion": "Usability",
+      "confidence": "medium",
+      "evidence": "Responsive React interface, editable content and PDF export code; 24 unit tests and successful production build.",
+      "deductions": "Browser E2E, accessibility audit, mobile behavior and deployed API interaction remain unverified.",
+      "max_score": 10,
+      "local_score": 7,
+      "conditional_score": 8
+    }
+  ],
+  "totals": {
+    "local_current_code": 69,
+    "conditional_correctly_deployed_and_verified": 81,
+    "conservative": 63,
+    "most_realistic_local": 69,
+    "optimistic_conditional": 84
+  },
+  "biggest_risks": [
+    "Production API URL and backend secret/model configuration have not been independently verified.",
+    "API/TestClient and Playwright verification is blocked or incomplete locally.",
+    "Public benchmark tasks are only partial proxies, include UNVERIFIED annotations, and do not establish client-message semantic accuracy."
+  ],
+  "90_plus_requirements": [
+    "Verify live deployment and the full browser workflow, including AI failure fallback and edited PDF export.",
+    "Run API and Playwright tests in an environment where local sockets work; fix any actual failures.",
+    "Commission blinded human annotation for representative client-message workflows and report inter-annotator agreement.",
+    "Improve low negative recall in PROMISE+ and low positive recall in UStAI without sacrificing precision, using task-compatible reviewed labels."
+  ],
+  "95_plus_supported": false,
+  "score_note": "The conditional estimate assumes deployment and all listed manual checks pass; it is not evidence that they currently pass. Round 3 plans receive limited credit until demonstrated."
+}

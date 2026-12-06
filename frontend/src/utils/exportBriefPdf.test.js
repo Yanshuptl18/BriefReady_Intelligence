@@ -52,8 +52,12 @@ describe('client-side PDF export', () => {
   it('marks unsupported Unicode visibly instead of silently turning it into question marks', () => {
     const result = pdfText('नमस्ते 中文 café 😀 ₹')
     expect(result).toContain('[Unicode text omitted from PDF; copy from the editable brief]')
-    expect(result).toContain('café')
+    expect(result).toContain('cafe')
     expect(result).toContain('INR')
     expect(result).not.toContain('?')
+  })
+
+  it('preserves common currency amounts with readable currency codes', () => {
+    expect(pdfText('₹500 €20 £10 ¥300 ₩400 ₽50')).toBe('INR 500 EUR 20 GBP 10 JPY 300 KRW 400 RUB 50')
   })
 })

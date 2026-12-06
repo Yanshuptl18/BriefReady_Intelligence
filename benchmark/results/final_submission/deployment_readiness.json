@@ -1,0 +1,25 @@
+{
+  "local_configuration_review": {
+    "render_yaml_present": true,
+    "render_start_command": "uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+    "render_health_path": "/api/v1/health",
+    "render_ai_mode": "auto with Gemini provider configured and deterministic fallback enabled",
+    "frontend_api_base": "VITE_API_BASE_URL is consumed at build time; its Vercel value and project root/build settings were not independently verified.",
+    "api_key_configuration": "Required production secret presence/value is UNVERIFIED; no secret values were inspected."
+  },
+  "production_deployment": "UNVERIFIED; no production requests, deployments, or provider calls were made.",
+  "manual_checklist": [
+    "Confirm the intended reviewed commit is pushed.",
+    "Confirm Vercel project root/build settings target the frontend directory.",
+    "Confirm Vercel VITE_API_BASE_URL points to the Render backend API origin.",
+    "Confirm Render backend environment variables are present without disclosing values; verify the secret is set in the host UI.",
+    "Open the backend health endpoint and check the healthy response.",
+    "Open backend API documentation.",
+    "With an approved valid request, check AI mode and confirm the response identifies AI mode.",
+    "Simulate a provider failure safely and confirm fallback mode is clearly identified.",
+    "Complete the full analysis and review workflow in the browser.",
+    "Edit the brief, export PDF, and verify edited content and pagination.",
+    "Review browser console and network errors.",
+    "Check mobile layout and core interactions."
+  ]
+}

@@ -6,6 +6,18 @@ const outcomeLabels = {
   contradicted: 'Contradicted', insufficient_evidence: 'Insufficient evidence',
 }
 const outcomeTone = { supported: 'supported', partially_supported: 'partial', contradicted: 'contradicted', insufficient_evidence: 'insufficient' }
+const qualityLabels = {
+  performance_response_time: 'Performance / response time',
+  security_privacy: 'Security / privacy',
+  reliability_fault_tolerance: 'Reliability / fault tolerance',
+  availability_uptime: 'Availability / uptime',
+  scalability_capacity: 'Scalability / capacity',
+  usability_ux: 'Usability / user experience',
+  accessibility: 'Accessibility',
+  compatibility_interoperability: 'Compatibility / interoperability',
+  maintainability_extensibility: 'Maintainability / extensibility',
+  compliance_auditability: 'Compliance / auditability',
+}
 
 export default function RequirementCard({ requirement, conflictingQuotes = [] }) {
   const status = requirement.status
@@ -22,6 +34,7 @@ export default function RequirementCard({ requirement, conflictingQuotes = [] })
       <div className="requirement-main">
         <div className="requirement-title-row"><h4>{requirement.title}</h4><Badge tone={status}>{statusLabels[status] || status}</Badge>{requirement.needs_human_review && <Badge tone="review">Human review</Badge>}</div>
         <p>{requirement.description}</p>
+        {requirement.non_functional_attribute && <p className="quality-attribute"><strong>Quality area:</strong> {qualityLabels[requirement.non_functional_attribute] || 'Non-functional quality'}</p>}
         <div className="verification-row"><span className="verification-label">Evidence verification</span><Badge tone={outcomeTone[outcome]}>{outcomeLabels[outcome] || outcome}</Badge></div>
         {requirement.verification_explanation && <p className="requirement-explanation">{requirement.verification_explanation}</p>}
         {requirement.confidence != null && <p className="confidence-note">Model confidence estimate: {Number(requirement.confidence).toFixed(2)} · uncalibrated</p>}

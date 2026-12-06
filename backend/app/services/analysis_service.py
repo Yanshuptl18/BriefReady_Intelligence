@@ -12,6 +12,7 @@ from app.schemas.deliverable import Deliverable
 from app.schemas.question import ClarificationQuestion, QuestionPriority
 from app.schemas.request import AnalysisRequest
 from app.schemas.requirement import (
+    NonFunctionalAttribute,
     Requirement,
     RequirementCategory,
     RequirementStatus,
@@ -24,6 +25,7 @@ from app.core.config import settings
 from app.providers.base import ProviderFailure
 from app.providers.gemini_provider import GeminiTextGenerator
 from app.services.extraction_service import extract_with_provider, local_fallback_extract
+from app.services.nfr_taxonomy_service import classify_nonfunctional_attribute
 from app.services.evidence_verification_service import verify_requirements
 from app.services.scope_output_service import generate_scope_outputs
 from app.services.text_utils import truncate_at_word_boundary
@@ -338,14 +340,9 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
         duplicate_index = next((index for index, row in enumerate(candidate_rows)
                                 if _same_source_span(fact.evidence_quote, row[4] or "")), None)
         if duplicate_index is not None:
-            # The objective label is the most useful representation when one
-            # source clause was also picked up by a generic functional matcher.
-            # Keep more specific integration/platform/role metadata intact.
-            current_category = RequirementCategory(candidate_rows[duplicate_index][2])
-            if (category is RequirementCategory.PROJECT_OBJECTIVE
-                    and category_priority.get(current_category, 0) < category_priority[category]):
-                title, details, _old_category, status, quote = candidate_rows[duplicate_index]
-                candidate_rows[duplicate_index] = (title, details, category, status, quote)
+            # A generic objective fact must not erase a more specific category
+            # already assigned to the same evidence span (notably NFRs and
+            # functional requirements in user-story sentences).
             continue
         else:
             candidate_rows.append(
@@ -362,6 +359,14 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
                 RequirementCategory.UNCLEAR if _is_instructional_vendor_claim(quote or "")
                 else category if isinstance(category, RequirementCategory) else RequirementCategory(category)
             ),
+            non_functional_attribute=(
+                classify_nonfunctional_attribute(quote or details)
+                if _category_name(category) in {
+                    RequirementCategory.NON_FUNCTIONAL.value,
+                    RequirementCategory.INTEGRATION.value,
+                }
+                else None
+            ),
             status=status,
             evidence_quote=quote,
             verification_outcome=(
@@ -372,7 +377,8 @@ def _response_from_extraction(request, extracted, analysis_id, mode, warning):
             verification_explanation=(
                 "The source explicitly excludes this vendor; the exclusion is preserved and is not a positive integration."
                 if _category_name(category) == RequirementCategory.INTEGRATION.value and _is_explicit_vendor_exclusion(quote or "")
-                else "Preliminary extraction only. Independent evidence verification is not part of Phase 4."
+                else next((item.ambiguity_reason for item in extracted.requirements if item.evidence_quote == quote and item.ambiguity_reason), None)
+                or "Preliminary extraction only. Independent evidence verification is not part of Phase 4."
             ),
             needs_human_review=True,
         )

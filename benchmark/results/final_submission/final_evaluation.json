@@ -1,0 +1,820 @@
+{
+  "evaluation": {
+    "evaluation_name": "BriefReady Phase 2 deterministic evaluation",
+    "generated_at": "2026-12-06T07:55:45Z",
+    "splits_evaluated": [
+      "development",
+      "validation",
+      "held_out"
+    ],
+    "held_out_previous_exposure": "Held-out aggregates and confusion matrices were reported in Phase 1. The set is not pristine; this Phase 2 run avoids reading individual held-out rows until after changes are frozen.",
+    "provider_mode": "deterministic fallback only; dotenv disabled; Gemini key blanked before app imports",
+    "external_model_calls": 0,
+    "total_records": 4992,
+    "successful_records": 4992,
+    "failed_records": 0,
+    "elapsed_seconds": 7.989970599999651,
+    "records_per_second": 624.7832751725291,
+    "execution_mode_counts": {
+      "fallback": 4992
+    },
+    "tracks": {
+      "promise_plus_requirement_classification_only": {
+        "record_count": 3677,
+        "success_count": 3677,
+        "failure_count": 0,
+        "mean_latency_seconds": 0.0016724604295938624,
+        "p95_latency_seconds": 0.004295899998396635,
+        "mode_counts": {
+          "fallback": 3677
+        },
+        "exact_quote_count": 4369,
+        "nonempty_quote_count": 4369,
+        "classification": {
+          "held_out": {
+            "record_count": 337,
+            "accuracy": 0.6379821958456974,
+            "macro_precision": 0.6436086062331909,
+            "macro_recall": 0.5665749908324166,
+            "macro_f1": 0.5343194998187749,
+            "weighted_f1": 0.5780012648112517,
+            "per_class": {
+              "negative": {
+                "precision": 0.6511627906976745,
+                "recall": 0.2074074074074074,
+                "f1": 0.31460674157303375,
+                "support": 135
+              },
+              "positive": {
+                "precision": 0.6360544217687075,
+                "recall": 0.9257425742574258,
+                "f1": 0.7540322580645161,
+                "support": 202
+              }
+            },
+            "confusion_matrix": {
+              "labels": [
+                "negative",
+                "positive"
+              ],
+              "rows_true_columns_predicted": {
+                "negative": {
+                  "negative": 28,
+                  "positive": 107
+                },
+                "positive": {
+                  "negative": 15,
+                  "positive": 187
+                }
+              }
+            },
+            "group_bootstrap_95_ci": {
+              "method": "cluster bootstrap by source project/abstract group",
+              "replicates": 1000,
+              "seed": 20261206,
+              "confidence_level": 0.95,
+              "macro_f1_interval": [
+                0.4370705638564729,
+                0.6007925298179535
+              ]
+            },
+            "unsupported_or_missing_ground_truth_rows_excluded": 31
+          },
+          "development": {
+            "record_count": 2772,
+            "accuracy": 0.6410533910533911,
+            "macro_precision": 0.6339345782670006,
+            "macro_recall": 0.5764715935447643,
+            "macro_f1": 0.5563881924186762,
+            "weighted_f1": 0.5953999024419387,
+            "per_class": {
+              "negative": {
+                "precision": 0.6233480176211453,
+                "recall": 0.25564588979223124,
+                "f1": 0.3625880845611787,
+                "support": 1107
+              },
+              "positive": {
+                "precision": 0.6445211389128559,
+                "recall": 0.8972972972972973,
+                "f1": 0.7501883002761738,
+                "support": 1665
+              }
+            },
+            "confusion_matrix": {
+              "labels": [
+                "negative",
+                "positive"
+              ],
+              "rows_true_columns_predicted": {
+                "negative": {
+                  "negative": 283,
+                  "positive": 824
+                },
+                "positive": {
+                  "negative": 171,
+                  "positive": 1494
+                }
+              }
+            },
+            "group_bootstrap_95_ci": {
+              "method": "cluster bootstrap by source project/abstract group",
+              "replicates": 1000,
+              "seed": 20261206,
+              "confidence_level": 0.95,
+              "macro_f1_interval": [
+                0.49772040789757654,
+                0.6136076029674243
+              ]
+            },
+            "unsupported_or_missing_ground_truth_rows_excluded": 170
+          },
+          "validation": {
+            "record_count": 346,
+            "accuracy": 0.7601156069364162,
+            "macro_precision": 0.5705696419982134,
+            "macro_recall": 0.5569038120567376,
+            "macro_f1": 0.561068060586608,
+            "weighted_f1": 0.7473013872143255,
+            "per_class": {
+              "negative": {
+                "precision": 0.30612244897959184,
+                "recall": 0.234375,
+                "f1": 0.26548672566371684,
+                "support": 64
+              },
+              "positive": {
+                "precision": 0.835016835016835,
+                "recall": 0.8794326241134752,
+                "f1": 0.856649395509499,
+                "support": 282
+              }
+            },
+            "confusion_matrix": {
+              "labels": [
+                "negative",
+                "positive"
+              ],
+              "rows_true_columns_predicted": {
+                "negative": {
+                  "negative": 15,
+                  "positive": 49
+                },
+                "positive": {
+                  "negative": 34,
+                  "positive": 248
+                }
+              }
+            },
+            "group_bootstrap_95_ci": {
+              "method": "cluster bootstrap by source project/abstract group",
+              "replicates": 1000,
+              "seed": 20261206,
+              "confidence_level": 0.95,
+              "macro_f1_interval": [
+                0.298582995951417,
+                0.6332101116463165
+              ]
+            },
+            "unsupported_or_missing_ground_truth_rows_excluded": 21
+          }
+        },
+        "classification_coverage": {
+          "held_out": {
+            "total_rows": 368,
+            "mapped_rows": 337,
+            "unmapped_mixed_category_rows": 31,
+            "coverage": 0.9157608695652174,
+            "scoring_note": "Metrics use mapped rows only; mixed functional/non-functional outputs are reported as unmapped abstentions, not forced into either class."
+          },
+          "development": {
+            "total_rows": 2942,
+            "mapped_rows": 2772,
+            "unmapped_mixed_category_rows": 170,
+            "coverage": 0.9422161794697484,
+            "scoring_note": "Metrics use mapped rows only; mixed functional/non-functional outputs are reported as unmapped abstentions, not forced into either class."
+          },
+          "validation": {
+            "total_rows": 367,
+            "mapped_rows": 346,
+            "unmapped_mixed_category_rows": 21,
+            "coverage": 0.9427792915531336,
+            "scoring_note": "Metrics use mapped rows only; mixed functional/non-functional outputs are reported as unmapped abstentions, not forced into either class."
+          }
+        }
+      },
+      "ustai_user_story_quality_and_relations": {
+        "record_count": 1260,
+        "success_count": 1260,
+        "failure_count": 0,
+        "mean_latency_seconds": 0.00119553968245219,
+        "p95_latency_seconds": 0.0020872000022791326,
+        "mode_counts": {
+          "fallback": 1260
+        },
+        "exact_quote_count": 1291,
+        "nonempty_quote_count": 1291,
+        "nfr_presence_binary": {
+          "held_out": {
+            "record_count": 120,
+            "accuracy": 0.6666666666666666,
+            "macro_precision": 0.7633928571428572,
+            "macro_recall": 0.5693301997649824,
+            "macro_f1": 0.5221027479091995,
+            "weighted_f1": 0.5834328952608523,
+            "per_class": {
+              "negative": {
+                "precision": 0.6517857142857143,
+                "recall": 0.9864864864864865,
+                "f1": 0.7849462365591399,
+                "support": 74
+              },
+              "positive": {
+                "precision": 0.875,
+                "recall": 0.15217391304347827,
+                "f1": 0.2592592592592593,
+                "support": 46
+              }
+            },
+            "confusion_matrix": {
+              "labels": [
+                "negative",
+                "positive"
+              ],
+              "rows_true_columns_predicted": {
+                "negative": {
+                  "negative": 73,
+                  "positive": 1
+                },
+                "positive": {
+                  "negative": 39,
+                  "positive": 7
+                }
+              }
+            },
+            "group_bootstrap_95_ci": {
+              "method": "cluster bootstrap by source project/abstract group",
+              "replicates": 1000,
+              "seed": 20261206,
+              "confidence_level": 0.95,
+              "macro_f1_interval": [
+                0.4409937888198758,
+                0.6072013093289689
+              ]
+            },
+            "unsupported_or_missing_ground_truth_rows_excluded": 0
+          },
+          "development": {
+            "record_count": 1020,
+            "accuracy": 0.5990196078431372,
+            "macro_precision": 0.6914876847290641,
+            "macro_recall": 0.5934293713178176,
+            "macro_f1": 0.5371203555867214,
+            "weighted_f1": 0.5397755513939673,
+            "per_class": {
+              "negative": {
+                "precision": 0.5622857142857143,
+                "recall": 0.9498069498069498,
+                "f1": 0.7063890882986361,
+                "support": 518
+              },
+              "positive": {
+                "precision": 0.8206896551724138,
+                "recall": 0.23705179282868527,
+                "f1": 0.3678516228748068,
+                "support": 502
+              }
+            },
+            "confusion_matrix": {
+              "labels": [
+                "negative",
+                "positive"
+              ],
+              "rows_true_columns_predicted": {
+                "negative": {
+                  "negative": 492,
+                  "positive": 26
+                },
+                "positive": {
+                  "negative": 383,
+                  "positive": 119
+                }
+              }
+            },
+            "group_bootstrap_95_ci": {
+              "method": "cluster bootstrap by source project/abstract group",
+              "replicates": 1000,
+              "seed": 20261206,
+              "confidence_level": 0.95,
+              "macro_f1_interval": [
+                0.4933696933677624,
+                0.582916855974557
+              ]
+            },
+            "unsupported_or_missing_ground_truth_rows_excluded": 0
+          },
+          "validation": {
+            "record_count": 120,
+            "accuracy": 0.6916666666666667,
+            "macro_precision": 0.7042483660130718,
+            "macro_recall": 0.6111111111111112,
+            "macro_f1": 0.601829432337907,
+            "weighted_f1": 0.6491121872477805,
+            "per_class": {
+              "negative": {
+                "precision": 0.6862745098039216,
+                "recall": 0.9333333333333333,
+                "f1": 0.7909604519774012,
+                "support": 75
+              },
+              "positive": {
+                "precision": 0.7222222222222222,
+                "recall": 0.28888888888888886,
+                "f1": 0.4126984126984127,
+                "support": 45
+              }
+            },
+            "confusion_matrix": {
+              "labels": [
+                "negative",
+                "positive"
+              ],
+              "rows_true_columns_predicted": {
+                "negative": {
+                  "negative": 70,
+                  "positive": 5
+                },
+                "positive": {
+                  "negative": 32,
+                  "positive": 13
+                }
+              }
+            },
+            "group_bootstrap_95_ci": {
+              "method": "cluster bootstrap by source project/abstract group",
+              "replicates": 1000,
+              "seed": 20261206,
+              "confidence_level": 0.95,
+              "macro_f1_interval": [
+                0.4998187749184487,
+                0.6583556207402295
+              ]
+            },
+            "unsupported_or_missing_ground_truth_rows_excluded": 0
+          }
+        }
+      },
+      "full_briefready_workflow": {
+        "record_count": 55,
+        "success_count": 55,
+        "failure_count": 0,
+        "mean_latency_seconds": 0.0015504436350469901,
+        "p95_latency_seconds": 0.002914599986979738,
+        "mode_counts": {
+          "fallback": 55
+        },
+        "exact_quote_count": 106,
+        "nonempty_quote_count": 106
+      }
+    },
+    "promise_source_class_distribution": {
+      "held_out": {
+        "F": 210,
+        "PE": 23,
+        "O": 28,
+        "SE": 18,
+        "L": 1,
+        "US": 12,
+        "LF": 1,
+        "PO": 3,
+        "A": 2,
+        "MN": 4,
+        "SC": 66
+      },
+      "development": {
+        "PE": 135,
+        "F": 1749,
+        "LF": 86,
+        "US": 198,
+        "SE": 197,
+        "A": 61,
+        "SC": 29,
+        "PO": 47,
+        "FT": 33,
+        "O": 128,
+        "L": 208,
+        "MN": 71
+      },
+      "validation": {
+        "A": 8,
+        "SE": 22,
+        "F": 299,
+        "FT": 2,
+        "O": 1,
+        "LF": 2,
+        "PE": 5,
+        "PO": 26,
+        "US": 2
+      }
+    },
+    "inter_story_conflict_track": {
+      "pair_count": 3840,
+      "positive_pair_count": 45,
+      "conservative_negative_pair_count": 3795,
+      "unresolved_source_link_count": 4,
+      "unresolved_source_links": [
+        {
+          "source_case_id": "USTAI-ROW-0273",
+          "target_id": "A10US8Ge",
+          "candidate_count": 2
+        },
+        {
+          "source_case_id": "USTAI-ROW-0277",
+          "target_id": "A10US8Ge",
+          "candidate_count": 2
+        },
+        {
+          "source_case_id": "USTAI-ROW-0062",
+          "target_id": "A3US2Ge",
+          "candidate_count": 1,
+          "reason": "self_link"
+        },
+        {
+          "source_case_id": "USTAI-ROW-0063",
+          "target_id": "A3US3Ge",
+          "candidate_count": 1,
+          "reason": "self_link"
+        }
+      ],
+      "negative_sampling_rule": "Only pairs where both rows have an explicit source Conflict-free label; missing labels are not treated as negatives.",
+      "evaluation_method": "Separate pairwise component emits explicit incompatibilities or reviewable privacy/data-use tensions, preserving both full story texts, exact story evidence spans, explanation, heuristic confidence and human-review status. This is not the production within-request contradiction detector.",
+      "task_limit": "The source relation label can include broader or subjective tensions. Pairwise source-label F1 does not prove client-request contradiction accuracy.",
+      "prediction_success_count": 3840,
+      "prediction_failure_count": 0,
+      "metrics_by_split": {
+        "held_out": {
+          "record_count": 281,
+          "accuracy": 0.9928825622775801,
+          "macro_precision": 0.49644128113879005,
+          "macro_recall": 0.5,
+          "macro_f1": 0.4982142857142857,
+          "weighted_f1": 0.9893365531265887,
+          "per_class": {
+            "negative": {
+              "precision": 0.9928825622775801,
+              "recall": 1.0,
+              "f1": 0.9964285714285714,
+              "support": 279
+            },
+            "positive": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "labels": [
+              "negative",
+              "positive"
+            ],
+            "rows_true_columns_predicted": {
+              "negative": {
+                "negative": 279,
+                "positive": 0
+              },
+              "positive": {
+                "negative": 2,
+                "positive": 0
+              }
+            }
+          },
+          "group_bootstrap_95_ci": {
+            "method": "cluster bootstrap by source project/abstract group",
+            "replicates": 1000,
+            "seed": 20261206,
+            "confidence_level": 0.95,
+            "macro_f1_interval": [
+              0.495049504950495,
+              1.0
+            ]
+          },
+          "unsupported_or_missing_ground_truth_rows_excluded": 0
+        },
+        "development": {
+          "record_count": 3214,
+          "accuracy": 0.9884878655880522,
+          "macro_precision": 0.8277276030312468,
+          "macro_recall": 0.5261583587432056,
+          "macro_f1": 0.5458839792719204,
+          "weighted_f1": 0.9836056922438781,
+          "per_class": {
+            "negative": {
+              "precision": 0.9887885393958269,
+              "recall": 0.9996851385390428,
+              "f1": 0.9942069829340848,
+              "support": 3176
+            },
+            "positive": {
+              "precision": 0.6666666666666666,
+              "recall": 0.05263157894736842,
+              "f1": 0.09756097560975609,
+              "support": 38
+            }
+          },
+          "confusion_matrix": {
+            "labels": [
+              "negative",
+              "positive"
+            ],
+            "rows_true_columns_predicted": {
+              "negative": {
+                "negative": 3175,
+                "positive": 1
+              },
+              "positive": {
+                "negative": 36,
+                "positive": 2
+              }
+            }
+          },
+          "group_bootstrap_95_ci": {
+            "method": "cluster bootstrap by source project/abstract group",
+            "replicates": 1000,
+            "seed": 20261206,
+            "confidence_level": 0.95,
+            "macro_f1_interval": [
+              0.49648711943793905,
+              0.6272627550640546
+            ]
+          },
+          "unsupported_or_missing_ground_truth_rows_excluded": 0
+        },
+        "validation": {
+          "record_count": 345,
+          "accuracy": 0.9855072463768116,
+          "macro_precision": 0.4927536231884058,
+          "macro_recall": 0.5,
+          "macro_f1": 0.4963503649635037,
+          "weighted_f1": 0.978313762826616,
+          "per_class": {
+            "negative": {
+              "precision": 0.9855072463768116,
+              "recall": 1.0,
+              "f1": 0.9927007299270074,
+              "support": 340
+            },
+            "positive": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 5
+            }
+          },
+          "confusion_matrix": {
+            "labels": [
+              "negative",
+              "positive"
+            ],
+            "rows_true_columns_predicted": {
+              "negative": {
+                "negative": 340,
+                "positive": 0
+              },
+              "positive": {
+                "negative": 5,
+                "positive": 0
+              }
+            }
+          },
+          "group_bootstrap_95_ci": {
+            "method": "cluster bootstrap by source project/abstract group",
+            "replicates": 1000,
+            "seed": 20261206,
+            "confidence_level": 0.95,
+            "macro_f1_interval": [
+              0.4906015037593984,
+              1.0
+            ]
+          },
+          "unsupported_or_missing_ground_truth_rows_excluded": 0
+        }
+      }
+    },
+    "workflow_regression": {
+      "records": 55,
+      "successful": 55,
+      "annotations": "UNVERIFIED; execution observations only, no accuracy score"
+    },
+    "failures": [],
+    "errors_by_category": {
+      "false_positive": 1012,
+      "unmapped_prediction": 222,
+      "false_negative": 674
+    },
+    "pair_errors_by_category": {
+      "false_negative": 43,
+      "false_positive": 1
+    },
+    "metric_definitions": {
+      "precision": "TP / (TP + FP)",
+      "recall": "TP / (TP + FN)",
+      "f1": "2 * precision * recall / (precision + recall)",
+      "macro_f1": "Unweighted mean of the per-class F1 values",
+      "weighted_f1": "Support-weighted mean of per-class F1 values",
+      "false_positive_rate": "FP / (FP + TN)",
+      "false_negative_rate": "FN / (FN + TP)",
+      "confidence_interval": "Percentile 95% cluster bootstrap by PROMISE+ project or UStAI abstract; 1,000 replicates."
+    },
+    "limitations": [
+      "PROMISE+ remains binary F versus all other labels; no twelve-class mapping is claimed.",
+      "An empty or only missing/unclear type output is unmapped; any response containing both functional and non-functional types is also unmapped.",
+      "UStAI positive NFR labels include quality annotations that may be implied rather than explicitly stated; fallback output remains evidence-grounded.",
+      "UStAI is LLM-generated user stories, not authentic client conversations.",
+      "The UStAI pairwise relation task is distinct from within-request contradiction detection.",
+      "Held-out data was previously inspected at aggregate level and is not a pristine first-use test."
+    ],
+    "promise_binary_mapping": {
+      "source_classes": {
+        "F": "positive",
+        "A": "negative",
+        "FT": "negative",
+        "L": "negative",
+        "LF": "negative",
+        "MN": "negative",
+        "O": "negative",
+        "PE": "negative",
+        "PO": "negative",
+        "SC": "negative",
+        "SE": "negative",
+        "US": "negative"
+      },
+      "prediction_rule": "functional only -> positive; non-functional or another explicit requirement type with no functional type -> negative; mixed functional/non-functional or no substantive type -> unmapped"
+    }
+  },
+  "comparison_to_phase1_deterministic_fallback": [
+    {
+      "task": "PROMISE+ binary F vs other",
+      "split": "development",
+      "baseline_macro_f1": 0.4639929066815659,
+      "final_macro_f1": 0.5563881924186762,
+      "delta": 0.09239528573711031,
+      "final_record_count": 2772,
+      "positive_support": 1665,
+      "baseline_positive_recall": 0.4202401372212693,
+      "final_positive_recall": 0.8972972972972973,
+      "coverage": 0.9422161794697484
+    },
+    {
+      "task": "PROMISE+ binary F vs other",
+      "split": "validation",
+      "baseline_macro_f1": 0.3108367934762279,
+      "final_macro_f1": 0.561068060586608,
+      "delta": 0.2502312671103801,
+      "final_record_count": 346,
+      "positive_support": 282,
+      "baseline_positive_recall": 0.24749163879598662,
+      "final_positive_recall": 0.8794326241134752,
+      "coverage": 0.9427792915531336
+    },
+    {
+      "task": "PROMISE+ binary F vs other",
+      "split": "held_out",
+      "baseline_macro_f1": 0.5584784927124067,
+      "final_macro_f1": 0.5343194998187749,
+      "delta": -0.02415899289363177,
+      "final_record_count": 337,
+      "positive_support": 202,
+      "baseline_positive_recall": 0.5380952380952381,
+      "final_positive_recall": 0.9257425742574258,
+      "coverage": 0.9157608695652174
+    },
+    {
+      "task": "UStAI NFR presence",
+      "split": "development",
+      "baseline_macro_f1": 0.3368010403120936,
+      "final_macro_f1": 0.5371203555867214,
+      "delta": 0.20031931527462782,
+      "final_record_count": 1020,
+      "positive_support": 502,
+      "baseline_positive_recall": 0.0,
+      "final_positive_recall": 0.23705179282868527,
+      "coverage": 1.0
+    },
+    {
+      "task": "UStAI NFR presence",
+      "split": "validation",
+      "baseline_macro_f1": 0.38461538461538464,
+      "final_macro_f1": 0.601829432337907,
+      "delta": 0.21721404772252234,
+      "final_record_count": 120,
+      "positive_support": 45,
+      "baseline_positive_recall": 0.0,
+      "final_positive_recall": 0.28888888888888886,
+      "coverage": 1.0
+    },
+    {
+      "task": "UStAI NFR presence",
+      "split": "held_out",
+      "baseline_macro_f1": 0.3814432989690722,
+      "final_macro_f1": 0.5221027479091995,
+      "delta": 0.14065944894012733,
+      "final_record_count": 120,
+      "positive_support": 46,
+      "baseline_positive_recall": 0.0,
+      "final_positive_recall": 0.15217391304347827,
+      "coverage": 1.0
+    },
+    {
+      "task": "UStAI cross-story relation proxy",
+      "split": "development",
+      "baseline_macro_f1": null,
+      "final_macro_f1": 0.5458839792719204,
+      "delta": null,
+      "final_record_count": 3214,
+      "positive_support": 38,
+      "baseline_positive_recall": null,
+      "final_positive_recall": 0.05263157894736842,
+      "coverage": 1.0
+    },
+    {
+      "task": "UStAI cross-story relation proxy",
+      "split": "validation",
+      "baseline_macro_f1": null,
+      "final_macro_f1": 0.4963503649635037,
+      "delta": null,
+      "final_record_count": 345,
+      "positive_support": 5,
+      "baseline_positive_recall": null,
+      "final_positive_recall": 0.0,
+      "coverage": 1.0
+    },
+    {
+      "task": "UStAI cross-story relation proxy",
+      "split": "held_out",
+      "baseline_macro_f1": null,
+      "final_macro_f1": 0.4982142857142857,
+      "delta": null,
+      "final_record_count": 281,
+      "positive_support": 2,
+      "baseline_positive_recall": null,
+      "final_positive_recall": 0.0,
+      "coverage": 1.0
+    }
+  ],
+  "reproducibility": {
+    "git_head": "64fd3c2472c4b64af22e57b871acd08de74d9a46",
+    "git_dirty_paths": [
+      "M backend/app/schemas/requirement.py",
+      " M backend/app/services/analysis_service.py",
+      " M backend/app/services/evidence_verification_service.py",
+      " M backend/app/services/extraction_service.py",
+      " M frontend/src/components/requirements/RequirementCard.jsx",
+      " M frontend/src/utils/exportBriefPdf.js",
+      " M frontend/src/utils/exportBriefPdf.test.js",
+      "?? backend/app/services/nfr_taxonomy_service.py",
+      "?? backend/app/services/pairwise_conflict_service.py",
+      "?? backend/tests/test_benchmark_mapping.py",
+      "?? backend/tests/test_pairwise_conflict_service.py",
+      "?? backend/tests/test_targeted_fallback_quality.py",
+      "?? benchmark/",
+      "?? frontend/src/components/requirements/RequirementCard.test.jsx"
+    ],
+    "python_version": "Python 3.14.0",
+    "seed": 20261206,
+    "bootstrap_replicates": 1000,
+    "mode": "fallback; dotenv disabled; key blank; no provider calls",
+    "code_sha256": {
+      "backend\\app\\schemas\\requirement.py": "12c9260382cda2722a1aa084baa53ee11fc03169ca993a2e057b3e100df00162",
+      "backend\\app\\services\\analysis_service.py": "80e79d3225eff8cdb86ac142420ca89a01e2cbfe6d26829a19351ab18f2ae289",
+      "backend\\app\\services\\extraction_service.py": "7644fba7bda80043bf62b33ca6de09df3cfc43e78684b49a908fc2fa2c3b13d1",
+      "backend\\app\\services\\evidence_verification_service.py": "d14290eb06a8f2bab1721cb2bec9484df4a5cf92a15e5ec60f2db5d8d721dfa6",
+      "backend\\app\\services\\nfr_taxonomy_service.py": "790cfc6d7225f58f5dc1bab6a26b3122554e10a8711907909a96af30f7c886bb",
+      "backend\\app\\services\\pairwise_conflict_service.py": "8a55d223180f7d93eabc3cdf314f3241e5446b80d51df1218c929a255721db00",
+      "frontend\\src\\components\\requirements\\RequirementCard.jsx": "712d2491a7dfff00bbb4e2c4533fc5c57a1a60a5d327f15cc501ea89a3b2e550",
+      "frontend\\src\\utils\\exportBriefPdf.js": "cb0926751c1e3be062a2edba51512a61334e19baf9a8fef1c465709d4d7a2749",
+      "benchmark\\scripts\\run_phase2_evaluation.py": "ba53f46065eeea391e7e389fc96467fac9afb1dca3bd13ef3734ed2dacbb0134",
+      "benchmark\\scripts\\run_synthetic_workflow_checks.py": "eb10d6d0ca16ae6a79d51483deacce5796b5a29ed0687cfdf0400833179335b8",
+      "benchmark\\scripts\\build_final_submission_report.py": "469347a2b9e71acfea74f3dd41520af74aa39e4786bb7123088c725cabf9d575"
+    },
+    "dataset_sha256": {
+      "benchmark\\data\\promise_plus\\classification.jsonl": "95d639b799daf8d4c65f1b4b6a5b71f749980d76a8797afbba6b855918c63c8c",
+      "benchmark\\data\\promise_plus\\promise_split_manifest.json": "ae736ef0f3ca70f657fe62b2bb14b1df20b65c9013182af250ccff1bbe13f84f",
+      "benchmark\\data\\ustai\\UStAI-annotated_V2.csv": "64ff690a13ebfdc0918572a8a9ab51f50f12e8bb519cda3573f8f6774243f9a7",
+      "benchmark\\data\\ustai\\ustai_development.jsonl": "f05dfdb2672c3b2561241c8d6eedfce1cd65c0a2cc89e408855cd0b6c5ab7640",
+      "benchmark\\data\\ustai\\ustai_validation.jsonl": "61645b18c07b045fc5e808bd49f5bf29112b1c849ddb35028c1f80e5e0b92a40",
+      "benchmark\\data\\ustai\\ustai_held_out.jsonl": "fcae1dfc8298d44f4340e8bd0ffbe33de6bd75addd68c355a997de28c52199a9",
+      "benchmark\\metadata\\source_review.json": "0b521903167809bcfe62d9025accfe80a7b75b19036bbc9b9d2da70971483964",
+      "benchmark\\metadata\\dataset_statistics.json": "e2bad22131a7186bb5c52d2a5afdb79868dfc2cc2a0befeeb3b7ac98d499819c",
+      "benchmark\\metadata\\ustai_statistics.json": "6ba09e7d92c45bf149eb1f6a9c805da0306b2f182c8d901039a02f553a92920b"
+    },
+    "heldout_individual_records_in_this_file": false
+  },
+  "scope_notes": [
+    "PROMISE+ is binary source class F versus the other 11 source classes; mixed/non-substantive predictions abstain and coverage is reported.",
+    "UStAI is LLM-generated user-story text, not real client dialogue; BriefReady annotation status remains UNVERIFIED.",
+    "The cross-story relation proxy is not the production within-message contradiction detector.",
+    "Held-out aggregate results were previously exposed in Phase 1; the split is not pristine.",
+    "No semantic accuracy is inferred from the synthetic workflow structural regression."
+  ]
+}

@@ -87,12 +87,18 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', d
 export function pdfText(value) {
   const text = value
     .replace(/[₹]/g, 'INR ')
+    .replace(/[€]/g, 'EUR ')
+    .replace(/[£]/g, 'GBP ')
+    .replace(/[¥]/g, 'JPY ')
+    .replace(/[₩]/g, 'KRW ')
+    .replace(/[₽]/g, 'RUB ')
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/[–—]/g, '-')
     .replace(/…/g, '...')
     .replace(/[•▪◦]/g, '-')
-  return text.replace(/[\u0100-\uFFFF\u{10000}-\u{10FFFF}]+/gu, '[Unicode text omitted from PDF; copy from the editable brief]')
+  const asciiFriendly = text.normalize('NFKD').replace(/\p{M}/gu, '')
+  return asciiFriendly.replace(/[\u0100-\uFFFF\u{10000}-\u{10FFFF}]+/gu, '[Unicode text omitted from PDF; copy from the editable brief]')
 }
 
 function executionModeLabel(mode) {

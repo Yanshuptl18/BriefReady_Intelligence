@@ -272,7 +272,7 @@ def _deterministic_supported(requirement: Requirement, quote: str | None = None)
             update={
                 "status": RequirementStatus.UNCLEAR,
                 "verification_outcome": VerificationOutcome.PARTIALLY_SUPPORTED,
-                "verification_explanation": "The source text matches, but the extracted wording remains ambiguous.",
+                "verification_explanation": requirement.verification_explanation or "The source text matches, but the extracted wording remains ambiguous.",
                 "confidence": None,
                 "needs_human_review": True,
             }

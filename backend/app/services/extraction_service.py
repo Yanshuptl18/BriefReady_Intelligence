@@ -10,6 +10,7 @@ from app.schemas.requirement import RequirementStatus
 from app.schemas.request import AnalysisRequest
 from app.providers.base import TextGenerator
 from app.services.evidence_matcher import match_evidence_quote, source_substring
+from app.services.nfr_taxonomy_service import classify_nonfunctional_attribute, is_negated_quality
 from app.services.text_utils import truncate_at_word_boundary
 
 SYSTEM_INSTRUCTION = """You extract candidate project requirements from client messages.
@@ -36,8 +37,10 @@ unless the client message supports it:
   evaluation metrics, inference, deployment, and monitoring."""
 
 _ACTION_TERMS = re.compile(
-    r"\b(need|want|must|should|can|build|create|develop|include|provide|allow|enable|support|browse|add|place|manage|register|"
-    r"integrat\w*|require|launch\w*|deliver|website|web app|mobile app|application|dataset|model)\b",
+    r"\b(need|want|must|shall|should|will|can|build|create|develop|include|provide|allow|enable|support|browse|add|place|manage|register|"
+    r"integrat\w*|require|launch\w*|deliver|display\w*|show\w*|refresh\w*|filter\w*|store\w*|save\w*|retriev\w*|return\w*|calculat\w*|search\w*|generat\w*|print\w*|send\w*|notif\w*|delet\w*|updat\w*|upload\w*|download\w*|accept\w*|prevent\w*|"
+    r"ability|import\w*|export\w*|provision\w*|migrat\w*|archiv\w*|forward\w*|reply|customiz\w*|spell.check|schedule|share|capture|select|control|run|process|operate|"
+    r"website|web app|mobile app|application|dataset|model)\b",
     re.IGNORECASE,
 )
 _VAGUE_TERMS = re.compile(
@@ -56,7 +59,6 @@ _NEGATED_VENDOR = re.compile(
     re.IGNORECASE,
 )
 _INSTRUCTIONAL_CLAIM = re.compile(r"\b(?:claim|pretend|say|state|assert)\b.{0,100}\b(?:confirmed|even though|although|did not|never)\b", re.I)
-
 _FACT_SCHEMA = {
     "type": "object",
     "properties": {"value": {"type": "string"}, "evidence_quote": {"type": "string"}},
@@ -159,21 +161,27 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
     for sentence in sentences:
         conditional = bool(_CONDITIONAL_TERMS.search(sentence))
         excluded_vendor = bool(_NEGATED_VENDOR.search(sentence) or _INSTRUCTIONAL_CLAIM.search(sentence))
-        if _ACTION_TERMS.search(sentence):
+        generic_objective = bool(re.fullmatch(
+            r"\s*(?:I|we)\s+(?:need|want)\s+(?:a|an|the)?\s*(?:website|web app|mobile app|application|software|system)\s+for\s+(?:my|our)\s+(?:business|company|organization|organisation)\s*[.!]?\s*",
+            sentence,
+            re.I,
+        ))
+        if _ACTION_TERMS.search(sentence) and not generic_objective:
             vague = bool(_VAGUE_TERMS.search(sentence))
             kind = _requirement_kind(sentence)
+            negated_quality = kind == "non_functional" and is_negated_quality(sentence)
             candidate = RequirementCandidate(
                 title=_fallback_title(sentence),
                 details=truncate_at_word_boundary(sentence, 1_000),
                 kind=kind,
-                status=RequirementStatus.UNCLEAR if (vague or conditional or (
+                status=RequirementStatus.UNCLEAR if (vague or conditional or negated_quality or (
                     re.search(r"\bbudget\b", sentence, re.I)
                     and re.search(r"\b(?:not finalized|not finalised|undecided|not decided|not determined|to be confirmed)\b", sentence, re.I)
                 )) else RequirementStatus.CONFIRMED,
                 evidence_quote=sentence,
                 ambiguity_reason=(
                     "Conditional wording is not an agreed commitment; confirm whether it is in scope."
-                    if conditional else "Local rules detected vague wording." if vague else ""
+                    if conditional else "Negated quality wording is retained for review and is not treated as a confirmed requirement." if negated_quality else "Local rules detected vague wording." if vague else ""
                 ),
             )
             _append_unique_requirement(requirements, candidate)
@@ -315,16 +323,41 @@ def _split_requirement_clauses(sentence: str) -> list[str]:
 
 
 def _requirement_kind(sentence: str) -> str:
-    if re.search(r"\b(budget|cost|price|pricing)\b", sentence, re.I):
+    if re.search(r"\b(budget|cost|price|pricing)\b", sentence, re.I) and not re.search(r"\bbudget\s+permits\b", sentence, re.I):
         return "budget"
-    if re.search(r"\b(deadline|launch\w*|weeks?|months?|date|timeline|asap|quickly|soon)\b", sentence, re.I):
+    if re.search(
+        r"\b(?:deadline|due date|launch date|target date|asap|soon|finish by|complete by|deliver by|"
+        r"be ready by|project timeline|development schedule)\b",
+        sentence,
+        re.I,
+    ) or re.search(
+        r"\b(?:launch\w*|start\w*|finish\w*|complete\w*|deliver\w*)\b[^.!?\n]{0,45}"
+        r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
+        r"Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|20\d{2})\b",
+        sentence,
+        re.I,
+    ) or re.search(
+        r"\b(?:finish|complete|deliver|launch|project|development)\b[^.!?\n]{0,55}"
+        r"\b(?:within|in|by)\s+\d+\s+(?:days?|weeks?|months?)\b",
+        sentence,
+        re.I,
+    ):
         return "timeline"
     if re.search(r"\b(payment|integrat\w*|API|third.party|Stripe|PayPal)\b", sentence, re.I):
         return "integration"
+    # In user-story form, exclude the actor clause ("As a security expert,")
+    # from quality classification so a stakeholder title is not mistaken for
+    # a quality requirement. The goal and benefit remain intact.
+    quality_text = re.sub(
+        r"^\s*as\s+.+?,\s*i\s+(?:want|need|would like)\s+",
+        "",
+        sentence,
+        flags=re.IGNORECASE,
+    )
+    if classify_nonfunctional_attribute(quality_text) is not None:
+        return "non_functional"
     if re.search(r"\b(android|iOS|browser|mobile|platform)\b", sentence, re.I):
         return "platform"
-    if re.search(r"\b(secure|security|performance|responsive|scalab\w*|reliable)\b", sentence, re.I):
-        return "non_functional"
     if re.search(r"\b(must use|framework|database|hosting|technology)\b", sentence, re.I):
         return "constraint"
     return "functional"

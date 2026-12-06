@@ -34,6 +34,19 @@ class RequirementCategory(str, Enum):
     MISSING_INFORMATION = "missing_information"
 
 
+class NonFunctionalAttribute(str, Enum):
+    PERFORMANCE_RESPONSE_TIME = "performance_response_time"
+    SECURITY_PRIVACY = "security_privacy"
+    RELIABILITY_FAULT_TOLERANCE = "reliability_fault_tolerance"
+    AVAILABILITY_UPTIME = "availability_uptime"
+    SCALABILITY_CAPACITY = "scalability_capacity"
+    USABILITY_UX = "usability_ux"
+    ACCESSIBILITY = "accessibility"
+    COMPATIBILITY_INTEROPERABILITY = "compatibility_interoperability"
+    MAINTAINABILITY_EXTENSIBILITY = "maintainability_extensibility"
+    COMPLIANCE_AUDITABILITY = "compliance_auditability"
+
+
 class EvidenceMatchType(str, Enum):
     EXACT = "exact"
     NORMALIZED = "normalized"
@@ -46,6 +59,7 @@ class Requirement(APIModel):
     title: str
     description: str
     category: RequirementCategory | None = None
+    non_functional_attribute: NonFunctionalAttribute | None = None
     status: RequirementStatus
     evidence_quote: str | None = Field(
         default=None,

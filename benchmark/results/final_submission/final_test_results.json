@@ -1,0 +1,86 @@
+{
+  "backend_non_api_non_health": {
+    "command": "python -m pytest -q --ignore=tests/test_analysis_api.py --ignore=tests/test_health.py",
+    "passed": 186,
+    "failed": 0,
+    "status": "PASSED"
+  },
+  "backend_health_and_api": {
+    "status": "BLOCKED_BY_LOCAL_TEST_INFRASTRUCTURE",
+    "passed": null,
+    "reason": "Health TestClient request hangs while Python 3.14 asyncio Windows Proactor creates its local socketpair in socket._fallback_socketpair; faulthandler locates the stall in socket.accept, before endpoint response. No application failure was demonstrated.",
+    "analysis_api_tests": "NOT_VERIFIED; share the same Starlette TestClient local socket path"
+  },
+  "frontend_unit": {
+    "command": "npm run test",
+    "passed": 24,
+    "failed": 0,
+    "status": "PASSED"
+  },
+  "frontend_production_build": {
+    "command": "npm run build",
+    "status": "PASSED"
+  },
+  "playwright": {
+    "status": "NOT_VERIFIED",
+    "reason": "Local browser-to-backend end-to-end run did not complete in the sandbox; it was not counted as passed."
+  },
+  "benchmark_runner": {
+    "records": 4992,
+    "successes": 4992,
+    "failures": 0,
+    "external_model_calls": 0,
+    "status": "PASSED"
+  },
+  "synthetic_workflow_regression": {
+    "status": "PASSED_STRUCTURAL_ONLY",
+    "case_count": 55,
+    "successful_fallback_responses": 55,
+    "failure_count": 0,
+    "evidence_quote_exact_substrings": 106,
+    "evidence_quote_nonempty": 106,
+    "grounding_rate": 1.0,
+    "conditional_cases_detected_by_aggregate_checker": 0,
+    "quality_negation_cases_detected_by_aggregate_checker": 0,
+    "annotation_status": "UNVERIFIED",
+    "semantic_accuracy_claimed": false,
+    "note": "One final run over the development and held-out workflow partitions; held-out individual cases were not inspected. The checker observed no conditional/quality-negation cases, so this run does not demonstrate coverage of those edge types."
+  },
+  "promise_group_leakage": {
+    "dataset": "PROMISE+",
+    "source_record_count": 3677,
+    "group_field": "project_id",
+    "split_seed": 20261206,
+    "split_record_counts": {
+      "development": 2942,
+      "held_out": 368,
+      "validation": 367
+    },
+    "unique_projects": 88,
+    "projects_spanning_splits": {},
+    "cross_split_exact_duplicate_count": 0,
+    "cross_split_exact_duplicate_pairs": [],
+    "cross_split_near_duplicate_threshold": 0.9,
+    "cross_split_near_duplicate_method": "rapidfuzz.fuzz.ratio",
+    "length_ratio_prefilter": 0.8,
+    "cross_split_near_duplicate_candidate_count": 0,
+    "cross_split_near_duplicate_candidates": [],
+    "limitations": "Near-duplicate candidates are character-similarity screening results, not semantic duplicate judgments."
+  },
+  "ustai_split_summary": {
+    "split_record_counts": {
+      "development": 1020,
+      "validation": 120,
+      "held_out": 120
+    },
+    "split_group_counts": {
+      "development": 34,
+      "validation": 4,
+      "held_out": 4
+    },
+    "cross_abstract_relationship_count": 0,
+    "cross_split_near_duplicate_pair_count": 0
+  },
+  "git_diff_check": "PASSED; no whitespace errors (Git emitted informational LF-to-CRLF warnings).",
+  "markdown_documentation": "Only the root README.md was found outside excluded dependency and Git directories."
+}
