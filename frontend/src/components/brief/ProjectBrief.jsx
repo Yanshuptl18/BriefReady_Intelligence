@@ -148,12 +148,16 @@ export default function ProjectBrief({
         </form>
       ) : (
         <div className="brief-content">
-          {BRIEF_FIELDS.map(({ key, label }) => (
-            <article className="brief-field" key={key}>
-              <h4>{label}</h4>
-              <p>{savedBrief[key] || 'To be confirmed.'}</p>
-            </article>
-          ))}
+          {BRIEF_FIELDS.map(({ key, label }) => {
+            const value = savedBrief[key] || 'To be confirmed.'
+            const isTbc = value.trim() === 'To be confirmed.'
+            return (
+              <article className={`brief-field brief-field-${key}`} key={key}>
+                <h4>{label}</h4>
+                <p className={isTbc ? 'brief-value-tbc' : ''}>{value}</p>
+              </article>
+            )
+          })}
         </div>
       )}
       <div className="brief-actions">

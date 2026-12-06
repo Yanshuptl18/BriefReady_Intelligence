@@ -46,8 +46,15 @@ export default function App() {
         <RequestInput request={request} onRequestChange={setRequest} domain={domain} onDomainChange={setDomain} isAnalyzing={isAnalyzing} error={error} onAnalyze={handleAnalyze} onClear={handleReset} onLoadExample={loadExample} onPreviewDemo={handlePreviewDemo} />
         {analysis ? <AnalysisWorkspace key={analysis.analysis_id} ref={analysisRef} analysis={analysis} sourceRequest={sourceRequest} onStartNew={handleReset} onBriefDirtyChange={setHasLocalBriefChanges} /> : isAnalyzing ? (
           <section className="loading-section" aria-live="polite" role="status">
-            <span className="loading-spinner" aria-hidden="true" />
-            <div><strong>Analyzing the request</strong><p>Connecting to the BriefReady backend. A hosted service may take a moment to wake.</p></div>
+            <div className="loading-header">
+              <span className="loading-spinner" aria-hidden="true" />
+              <div><strong>Analyzing the request</strong><p>Connecting to the BriefReady backend. A hosted service may take a moment to wake.</p></div>
+            </div>
+            <div className="loading-skeleton" aria-hidden="true">
+              <span className="skeleton-line skeleton-wide" />
+              <span className="skeleton-line skeleton-medium" />
+              <span className="skeleton-line skeleton-short" />
+            </div>
           </section>
         ) : <div className="empty-results page-width"><EmptyState title="Your review starts with the source" text="Paste a client request, choose its domain, and submit it to the BriefReady backend. Gemini is optional; local fallback keeps the core workflow available." /></div>}
         <section className="how-section page-width" id="how-it-works" aria-labelledby="how-heading">

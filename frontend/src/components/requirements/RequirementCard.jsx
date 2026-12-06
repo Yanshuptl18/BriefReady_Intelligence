@@ -3,6 +3,21 @@ import Badge from '../common/Badge.jsx'
 import { getReviewedRequirement } from '../../utils/requirementReview.js'
 
 const statusLabels = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' }
+const categoryLabels = {
+  functional: 'Functional',
+  non_functional: 'Non-functional',
+  integration: 'Integration',
+  constraint: 'Constraint',
+  platform: 'Platform',
+  project_objective: 'Objective',
+  user_role: 'User role',
+  unclear: 'Unclear scope',
+  timeline: 'Timeline',
+  budget: 'Budget',
+  deliverable: 'Deliverable',
+  dependency_assumption: 'Dependency / risk',
+  missing_information: 'Missing info',
+}
 const outcomeLabels = {
   supported: 'Supported', partially_supported: 'Partially supported',
   contradicted: 'Contradicted', insufficient_evidence: 'Insufficient evidence',
@@ -92,6 +107,9 @@ export default function RequirementCard({
       <div className="requirement-main">
         <div className="requirement-title-row">
           <h4>{reviewed.title}</h4>
+          {requirement.category && (
+            <span className="requirement-category-tag">{categoryLabels[requirement.category] || requirement.category}</span>
+          )}
           <Badge tone={status}>{statusLabels[status] || status}</Badge>
           {requirement.needs_human_review && <Badge tone="review">Human review</Badge>}
           {reviewed.decision && <Badge tone={reviewTones[reviewed.decision]}>{reviewLabels[reviewed.decision]}</Badge>}
