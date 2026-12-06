@@ -10,10 +10,11 @@ from app.schemas.question import ClarificationQuestion
 from app.schemas.requirement import Requirement, RequirementStatus, VerificationOutcome
 from app.services.deliverable_generation_service import generate_deliverables
 from app.services.project_brief_service import build_project_brief
-from app.services.question_generation_service import generate_questions
+from app.services.question_generation_service import generate_questions, sanitize_user_question_text
 from app.services.scope_generation_service import generate_scope_draft
 
 _WORD = re.compile(r"[a-z0-9]+(?:['-][a-z0-9]+)?", re.I)
+_INTERNAL_ID_TOKEN = re.compile(r"^(?:requirement|missing|deliverable|conflict|question|req)-[a-z0-9-]+$", re.I)
 _COMMON_WORDS = {
     "the", "and", "for", "with", "from", "that", "this", "what", "which", "would",
     "could", "should", "will", "can", "are", "was", "were", "into", "your", "our",
@@ -21,6 +22,18 @@ _COMMON_WORDS = {
     "source", "scope", "based", "include", "included", "provide", "create", "build",
     "develop", "implement", "deliver", "delivered", "to", "be", "of", "in", "on", "a",
     "an", "is", "it", "as", "or", "by", "at", "not", "no", "needs", "needed",
+    "need", "support", "supporting", "confirm", "confirmation", "clarify", "clarification",
+    "pending", "review", "detail", "details", "spec", "specification", "specifications",
+    "module", "feature", "features", "system", "capability", "overview", "objective",
+    "objectives", "goal", "goals", "setup", "workflow", "policy", "criteria", "target",
+    "select", "selected", "selection", "option", "options", "unknown", "unresolved",
+    "undecided", "stated", "provided", "requested", "must", "have", "has", "may",
+    "per", "via", "about", "only", "all", "any", "both", "each", "user", "users",
+    "team", "application", "app", "website", "site", "web", "agree", "agreed", "within",
+    "configure", "configured", "configuration", "enable", "enabled", "allow", "manage",
+    "management", "ensure", "handle", "process", "processing", "access", "page", "pages",
+    "portal", "data", "information", "item", "items", "capability", "capabilities",
+    "needed", "mode", "state", "display", "show", "store",
 }
 
 
@@ -53,9 +66,12 @@ def generate_scope_outputs(
             generator, requirements, max_output_tokens=max_output_tokens
         )
         _validate_draft_references(draft, requirements)
-        result.questions = _apply_question_drafts(questions, draft.questions, requirements)
-        result.deliverables = _apply_deliverable_drafts(deliverables, draft.deliverables, requirements)
-        result.project_brief = _apply_brief_draft(brief, draft.project_brief, requirements)
+        next_questions = _apply_question_drafts(questions, draft.questions, requirements)
+        next_deliverables = _apply_deliverable_drafts(deliverables, draft.deliverables, requirements)
+        next_brief = _apply_brief_draft(brief, draft.project_brief, requirements)
+        result.questions = next_questions
+        result.deliverables = next_deliverables
+        result.project_brief = next_brief
         result.ai_draft_used = (
             result.questions != questions
             or result.deliverables != deliverables
@@ -78,7 +94,9 @@ def _apply_question_drafts(local, drafts, requirements):
         requirement = by_id.get(draft.related_requirement_id)
         if requirement is None or not _is_open(requirement):
             raise ValueError("scope question references an invalid requirement")
-        question = " ".join(draft.question.split())
+        question = sanitize_user_question_text(" ".join(draft.question.split()))
+        if not question.endswith("?") and question.count("?") == 0:
+            question = f"{question.rstrip('.!')}?"
         if question.count("?") != 1 or not _shares_topic(question, requirement):
             raise ValueError("scope question is not grounded in its requirement")
         candidates.setdefault(requirement.id, question)
@@ -102,20 +120,26 @@ def _apply_deliverable_drafts(local, drafts, requirements):
     for draft in drafts:
         refs = draft.related_requirement_ids
         selected = [by_id[ref] for ref in refs]
-        if any(ref not in eligible_by_ref for ref in refs):
-            raise ValueError("scope deliverable does not map to checklist requirements")
         if any(not _deliverable_allowed(item) for item in selected):
             raise ValueError("scope deliverable references an unsupported requirement")
-        if draft.evidence_quote and not any(draft.evidence_quote == item.evidence_quote for item in selected):
+        if draft.evidence_quote and not any(
+            _normalize_phrase(draft.evidence_quote) == _normalize_phrase(item.evidence_quote or "")
+            for item in selected
+        ):
             raise ValueError("scope deliverable quote is not supported by its requirements")
-        if not _text_uses_only_requirement_terms(draft.title, selected):
+        clean_title = sanitize_user_question_text(draft.title)
+        clean_description = sanitize_user_question_text(draft.description) if draft.description else None
+        if not clean_title or not _text_uses_only_requirement_terms(clean_title, selected):
             raise ValueError("scope deliverable title is not grounded in its requirements")
-        if draft.description and not _text_uses_only_requirement_terms(draft.description, selected):
+        if clean_description and not _text_uses_only_requirement_terms(clean_description, selected):
             raise ValueError("scope deliverable description is not grounded in its requirements")
+        if any(ref not in eligible_by_ref for ref in refs):
+            continue
+        cleaned_draft = draft.model_copy(update={"title": clean_title, "description": clean_description})
         if len(refs) == 1 and refs[0] in eligible_by_ref:
-            replacements[refs[0]] = draft
+            replacements[refs[0]] = cleaned_draft
         else:
-            grouped[tuple(refs)] = draft
+            grouped[tuple(refs)] = cleaned_draft
 
     output = []
     seen = set()
@@ -164,7 +188,7 @@ def _apply_brief_draft(local, draft, requirements):
     by_id = {item.id: item for item in requirements}
     updates = {}
     for field in ("project_overview", "objectives"):
-        text = getattr(draft, field).strip()
+        text = sanitize_user_question_text(getattr(draft, field).strip())
         refs = (
             draft.project_overview_requirement_ids
             if field == "project_overview"
@@ -174,12 +198,14 @@ def _apply_brief_draft(local, draft, requirements):
         if not text:
             continue
         if text != getattr(local, field) and not selected:
-            raise ValueError("scope brief text has no supporting requirement references")
+            continue
         if not selected:
             continue
-        if not all(_is_supported(item) for item in selected):
-            raise ValueError("scope brief references an unsupported requirement")
-        if not _text_uses_only_requirement_terms(text, selected):
+        supported_selected = [item for item in selected if _is_supported(item)]
+        if len(supported_selected) != len(selected):
+            continue
+        trusted_pool = [item for item in requirements if _is_supported(item)] or selected
+        if not _text_uses_only_requirement_terms(text, trusted_pool):
             raise ValueError("scope brief text is not grounded in its requirements")
         updates[field] = text
     # Timeline/budget must remain To be confirmed unless a directly verified fact exists.
@@ -218,24 +244,47 @@ def _deliverable_allowed(requirement: Requirement) -> bool:
 
 
 def _shares_topic(text: str, requirement: Requirement) -> bool:
-    question_words = {word.casefold() for word in _WORD.findall(text) if len(word) > 3}
+    question_words = {_stem(word) for word in _WORD.findall(text) if len(word) > 3}
     requirement_words = {
-        word.casefold()
+        _stem(word)
         for word in _WORD.findall(" ".join((requirement.title, requirement.description, requirement.evidence_quote or "")))
         if len(word) > 3 and word.casefold() not in _COMMON_WORDS
     }
     return bool(question_words & requirement_words) or any(
         marker in text.casefold() and marker in " ".join((requirement.title, requirement.description)).casefold()
-        for marker in ("deadline", "budget", "provider", "date", "platform")
+        for marker in ("deadline", "budget", "provider", "date", "platform", "access", "payment", "load", "fast")
     )
 
 
 def _text_uses_only_requirement_terms(text: str, requirements: list[Requirement]) -> bool:
-    words = {word.casefold() for word in _WORD.findall(text) if len(word) >= 3}
-    allowed = {
+    words = {
+        word.casefold()
+        for word in _WORD.findall(text)
+        if len(word) >= 3 and not _INTERNAL_ID_TOKEN.match(word)
+    }
+    allowed_words = {
         word.casefold()
         for item in requirements
         for word in _WORD.findall(" ".join((item.title, item.description, item.evidence_quote or "")))
     }
-    unsupported = {word for word in words if word not in allowed and word not in _COMMON_WORDS}
+    allowed_stems = {_stem(word) for word in allowed_words if len(word) >= 3}
+    unsupported = {
+        word
+        for word in words
+        if word not in allowed_words
+        and _stem(word) not in allowed_stems
+        and word not in _COMMON_WORDS
+    }
     return not unsupported
+
+
+def _stem(word: str) -> str:
+    lowered = word.casefold()
+    for suffix in ("ings", "ing", "ied", "ies", "ed", "es", "er", "ly", "s"):
+        if len(lowered) > len(suffix) + 3 and lowered.endswith(suffix):
+            return lowered[:-len(suffix)] + ("y" if suffix in {"ied", "ies"} else "")
+    return lowered
+
+
+def _normalize_phrase(value: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", value.casefold()).split())

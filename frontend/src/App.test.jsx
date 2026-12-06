@@ -211,6 +211,23 @@ describe('BriefReady analysis workflow', () => {
     expect(contradictionCards[2].querySelector('.evidence-label').textContent).toBe('NOT SPECIFIED IN REQUEST')
   })
 
+  it('pairs contradicted requirements by category even when backend IDs do not end in -1/-2', async () => {
+    const conflictResponse = {
+      ...analysisResponse,
+      requirements: [
+        { ...analysisResponse.requirements[0], id: 'requirement-3', category: 'constraint', title: 'Public access', status: 'unclear', verification_outcome: 'contradicted', evidence_quote: 'Every page must be public to visitors without login', evidence_match_type: 'exact' },
+        { ...analysisResponse.requirements[0], id: 'requirement-4', category: 'constraint', title: 'Member access', status: 'unclear', verification_outcome: 'contradicted', evidence_quote: 'only approved members can access pages', evidence_match_type: 'exact' },
+      ],
+    }
+    installBackend(conflictResponse)
+    const user = userEvent.setup()
+    render(<App />)
+    await submitRequest(user)
+    const contradictionCards = document.querySelectorAll('.requirement-card')
+    expect(contradictionCards[0].querySelector('.evidence-label').textContent).toBe('CONFLICTING SOURCE STATEMENTS')
+    expect(contradictionCards[0].querySelectorAll('blockquote')).toHaveLength(2)
+  })
+
   it('provides manual copy text when clipboard permission is unavailable', async () => {
     installBackend()
     const user = userEvent.setup()

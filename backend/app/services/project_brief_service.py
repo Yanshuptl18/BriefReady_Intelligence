@@ -11,6 +11,7 @@ from app.schemas.requirement import (
     RequirementStatus,
     VerificationOutcome,
 )
+from app.services.question_generation_service import sanitize_user_question_text
 from app.services.text_utils import truncate_at_word_boundary
 
 
@@ -83,7 +84,7 @@ def build_project_brief(
         )
 
     role_names = _dedupe(
-        [name for item in roles if (name := _role_name(item.description))]
+        [entry for item in roles if (entry := _role_entry(item))]
         + _roles_from_source(original_text)
     )
     role_text = "\n".join(f"- {name}" for name in role_names) or TO_BE_CONFIRMED
@@ -178,6 +179,7 @@ def _is_planning_only(item: Requirement) -> bool:
 
 
 def _clean(value: str) -> str:
+    value = sanitize_user_question_text(value)
     value = re.sub(r"\s+", " ", value).strip()
     value = re.sub(r"^(?:hi|hello|hey)[,!\s]+", "", value, flags=re.I)
     value = re.sub(r"^(?:i need|we need|i want|we want)\s+", "", value, flags=re.I)
@@ -192,13 +194,35 @@ def _bullets(items: list[Requirement]) -> str:
     return "\n".join(f"- {_clean(item.description)}" for item in items)
 
 
+def _role_entry(item: Requirement) -> str | None:
+    title_role = re.sub(r"^(?:user\s+role|role):\s*", "", item.title or "", flags=re.I)
+    title_role = _clean(title_role).strip(" .:-")
+    desc = _clean(item.description or "").strip(" .:-")
+    known = _role_name(f"{title_role} {desc}")
+    label = title_role or known or desc
+    if not label:
+        return None
+    if label.islower():
+        label = label[:1].upper() + label[1:]
+    if desc and _normalize(desc) != _normalize(label) and len(desc.split()) >= 2:
+        desc_text = desc[:1].upper() + desc[1:] if desc[:1].islower() else desc
+        if _normalize(label) in _normalize(desc_text) and len(label.split()) <= 3:
+            return desc_text
+        return f"{label}: {desc_text}"
+    return label
+
+
 def _role_name(value: str) -> str | None:
-    match = re.search(r"\b(customers?|users?|administrators?|admins?|staff|sellers?|buyers?|managers?|guests?)\b", value, re.I)
+    match = re.search(
+        r"\b(customers?|users?|administrators?|admins?|staff|sellers?|buyers?|managers?|guests?|visitors?|approved\s+members?|members?|patients?|doctors?|clients?)\b",
+        value,
+        re.I,
+    )
     return match.group(0).title() if match else None
 
 
 def _roles_from_source(source: str) -> list[str]:
-    role = r"(?:customers?|users?|administrators?|admins?|staff|sellers?|buyers?|managers?|guests?)"
+    role = r"(?:customers?|users?|administrators?|admins?|staff|sellers?|buyers?|managers?|guests?|visitors?|approved\s+members?)"
     action = r"(?:(?:can|may|must|should|will)\s+(?:be able to\s+)?(?:manage|browse|place|view|see|create|approve|sell|buy|list|register|purchase|order|upload|download|search|filter|access|edit|update|delete|submit|track|book|schedule|pay|checkout)|manage|browse|place|view|see|create|approve|sell|buy|list|are responsible for)"
     pattern = re.compile(rf"\b({role})\b.{{0,30}}\b{action}\b", re.I)
     output = []

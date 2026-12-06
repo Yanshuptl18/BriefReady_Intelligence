@@ -49,10 +49,18 @@ export default function RequirementList({
       {visibleRequirements.length ? (
         <div className="requirement-list">
           {visibleRequirements.map((item) => {
-            const conflictGroup = item.id.replace(/-[12]$/, '')
+            const conflictGroup = item.id.startsWith('conflict-')
+              ? item.id.replace(/-[12]$/, '')
+              : `category:${item.category || 'general'}`
             const conflictingQuotes = item.verification_outcome === 'contradicted'
               ? requirements
-                  .filter((candidate) => candidate.verification_outcome === 'contradicted' && candidate.id.replace(/-[12]$/, '') === conflictGroup)
+                  .filter((candidate) => {
+                    if (candidate.verification_outcome !== 'contradicted') return false
+                    const candidateGroup = candidate.id.startsWith('conflict-')
+                      ? candidate.id.replace(/-[12]$/, '')
+                      : `category:${candidate.category || 'general'}`
+                    return candidateGroup === conflictGroup
+                  })
                   .map((candidate) => candidate.evidence_quote)
               : []
             const primaryQuote = conflictingQuotes.find(Boolean) || item.evidence_quote || ''

@@ -285,3 +285,58 @@ def test_brief_is_client_facing_and_does_not_repeat_internal_trace_data():
     assert "Confirmed / supported" not in body
     assert "Source:" not in body
     assert brief.deliverables.count("Online store") == 1
+
+
+def test_public_without_login_vs_approved_members_comma_and_clause_is_blocking_conflict():
+    text = (
+        "We need an online clinic appointment portal. "
+        "Every page must be public to visitors without login, and only approved members can access pages."
+    )
+    conflicts = detect_contradictions(text)
+
+    assert len(conflicts) == 2
+    assert [item.evidence_quote for item in conflicts] == [
+        "Every page must be public to visitors without login",
+        "only approved members can access pages",
+    ]
+    assert all(item.verification_outcome is VerificationOutcome.CONTRADICTED for item in conflicts)
+    questions = generate_questions(text, conflicts)
+    assert len(questions) == 1
+    assert questions[0].priority is QuestionPriority.BLOCKING
+    assert "publicly accessible" in questions[0].question
+
+
+def test_reconcile_conflicts_marks_short_extracted_access_quotes_contradicted():
+    text = (
+        "Every page must be public to visitors without login, and only approved members can access pages."
+    )
+    existing = [
+        Requirement(
+            id="requirement-3",
+            title="Public Page Access",
+            description="Every page must be public.",
+            category=RequirementCategory.CONSTRAINT,
+            status=RequirementStatus.CONFIRMED,
+            evidence_quote="public to visitors",
+            verification_outcome=VerificationOutcome.SUPPORTED,
+            needs_human_review=False,
+        ),
+        Requirement(
+            id="requirement-4",
+            title="Approved Member Page Access",
+            description="Only approved members can access pages.",
+            category=RequirementCategory.CONSTRAINT,
+            status=RequirementStatus.CONFIRMED,
+            evidence_quote="approved members",
+            verification_outcome=VerificationOutcome.SUPPORTED,
+            needs_human_review=False,
+        ),
+    ]
+    reconciled = reconcile_conflicts(existing, detect_contradictions(text))
+
+    assert len(reconciled) == 2
+    assert all(item.status is RequirementStatus.UNCLEAR for item in reconciled)
+    assert all(item.verification_outcome is VerificationOutcome.CONTRADICTED for item in reconciled)
+    questions = generate_questions(text, reconciled)
+    assert len(questions) == 1
+    assert questions[0].priority is QuestionPriority.BLOCKING

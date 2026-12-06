@@ -90,8 +90,23 @@ def _question_for(requirement: Requirement) -> tuple[str, str]:
     return f"Could you clarify what you expect for {topic}?", f"The intended scope or acceptance criteria for {topic}."
 
 
+_INTERNAL_ID_PHRASE = re.compile(
+    r"\s*(?:\b(?:under|for|in|from|about|regarding|per|on|of)\s+|[\(\[]\s*)?\b(?:requirement|missing|deliverable|conflict|question|req)-[a-z0-9-]+\b(?:\s*[\)\]])?",
+    re.I,
+)
+
+
+def sanitize_user_question_text(text: str) -> str:
+    """Remove backend requirement/item IDs from client-facing question text."""
+    cleaned = _INTERNAL_ID_PHRASE.sub("", text)
+    cleaned = re.sub(r"\s+([?.!,;:])", r"\1", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;:-")
+    return cleaned
+
+
 def _topic(requirement: Requirement) -> str:
     title = re.sub(r"^(missing information|unclear requirement|requirement):\s*", "", requirement.title, flags=re.I)
+    title = sanitize_user_question_text(title)
     title = re.sub(r"\s+", " ", title).strip(" .:;-")
     if title:
         return title[:100]

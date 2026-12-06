@@ -434,3 +434,181 @@ def test_project_brief_surfaces_conflicts_unclear_nfr_and_blocking_risks():
     assert "Requires client-provided CRM credentials before launch." in brief.technical_considerations
     assert "Blocking decision: Should pages be completely public or restricted to approved members?" in brief.technical_considerations
 
+
+def test_scope_generation_accepts_grounded_inflections_and_strips_internal_ids():
+    requirements = [
+        req(
+            "requirement-1",
+            "Project Objective: Online clinic appointment portal",
+            "Build an online clinic appointment portal.",
+            category=RequirementCategory.PROJECT_OBJECTIVE,
+            quote="Build an online clinic appointment portal.",
+        ),
+        req(
+            "requirement-2",
+            "User Role: visitors",
+            "Visitors without login",
+            category=RequirementCategory.USER_ROLE,
+            quote="visitors without login",
+        ),
+        req(
+            "requirement-3",
+            "Fast loading speed",
+            "Application should load fast.",
+            category=RequirementCategory.NON_FUNCTIONAL,
+            status=RequirementStatus.UNCLEAR,
+            outcome=VerificationOutcome.PARTIALLY_SUPPORTED,
+            quote="should load fast",
+            review=True,
+        ),
+        req(
+            "requirement-4",
+            "Online payments",
+            "Support online payments.",
+            category=RequirementCategory.INTEGRATION,
+            quote="support online payments",
+        ),
+        req(
+            "requirement-5",
+            "Missing information: Payment provider",
+            "Specific payment provider selection is missing.",
+            category=RequirementCategory.MISSING_INFORMATION,
+            status=RequirementStatus.MISSING,
+            outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+            review=True,
+        ),
+    ]
+    draft = {
+        "questions": [
+            {
+                "related_requirement_id": "requirement-3",
+                "question": "Can you specify what load time target is expected for fast loading under requirement-3?",
+            },
+            {
+                "related_requirement_id": "requirement-5",
+                "question": "Which payment provider should be used for online payments (requirement-5)?",
+            },
+        ],
+        "deliverables": [
+            {
+                "title": "Visitor access setup",
+                "description": "Configure visitors access confirmation.",
+                "related_requirement_ids": ["requirement-2"],
+                "evidence_quote": "visitors without login",
+            },
+            {
+                "title": "Online payments module confirmation",
+                "description": "Support online payments pending confirmation.",
+                "related_requirement_ids": ["requirement-4"],
+                "evidence_quote": "Support online payments.",
+            },
+        ],
+        "project_brief": {
+            **ProjectBrief().model_dump(),
+            "project_overview": "Build an online clinic appointment portal supporting online payments.",
+            "objectives": "Build an online clinic appointment portal.",
+            "project_overview_requirement_ids": ["requirement-1", "requirement-4"],
+            "objectives_requirement_ids": ["requirement-1"],
+        },
+    }
+
+    result = generate_scope_outputs(
+        original_text="Build an online clinic appointment portal. Visitors without login, application should load fast, and support online payments.",
+        requirements=requirements,
+        generator=MockTextGenerator(draft),
+    )
+
+    assert result.fallback_category is None
+    assert result.ai_draft_used is True
+    question_texts = [q.question for q in result.questions]
+    assert all("requirement-3" not in text and "requirement-5" not in text for text in question_texts)
+    assert any(text.endswith("for fast loading?") for text in question_texts)
+    assert any(text.endswith("online payments?") for text in question_texts)
+    assert {q.related_requirement_id for q in result.questions} == {"requirement-3", "requirement-5"}
+    assert any("Online payments module confirmation" in item.title for item in result.deliverables)
+
+
+def test_scope_generation_rollback_is_atomic_on_validation_failure():
+    requirements = [
+        req(
+            "requirement-3",
+            "Fast loading speed",
+            "Application should load fast.",
+            category=RequirementCategory.NON_FUNCTIONAL,
+            status=RequirementStatus.UNCLEAR,
+            outcome=VerificationOutcome.PARTIALLY_SUPPORTED,
+            quote="should load fast",
+            review=True,
+        ),
+        req(
+            "requirement-4",
+            "Online payments",
+            "Support online payments.",
+            category=RequirementCategory.FUNCTIONAL,
+            quote="Support online payments.",
+        ),
+    ]
+    draft = {
+        "questions": [
+            {
+                "related_requirement_id": "requirement-3",
+                "question": "Can you specify what load time target is expected for fast loading under requirement-3?",
+            }
+        ],
+        "deliverables": [
+            {
+                "title": "Stripe GPS tracker",
+                "description": "Add Stripe GPS tracking.",
+                "related_requirement_ids": ["requirement-4"],
+                "evidence_quote": "invented quote",
+            }
+        ],
+        "project_brief": {
+            **ProjectBrief().model_dump(),
+            "project_overview": "Support online payments.",
+            "project_overview_requirement_ids": ["requirement-4"],
+        },
+    }
+
+    source = "Application should load fast. Support online payments."
+    expected_questions = generate_questions(source, requirements)
+    result = generate_scope_outputs(
+        original_text=source,
+        requirements=requirements,
+        generator=MockTextGenerator(draft),
+    )
+
+    assert result.ai_draft_used is False
+    assert result.fallback_category == "invalid_model_output"
+    assert result.questions == expected_questions
+    assert all("requirement-3" not in q.question for q in result.questions)
+
+
+def test_project_brief_maps_confirmed_user_roles_beyond_fixed_list():
+    requirements = [
+        req(
+            "role-1",
+            "User Role: visitors",
+            "Visitors can browse public clinic information.",
+            category=RequirementCategory.USER_ROLE,
+            quote="public to visitors without login",
+        ),
+        req(
+            "role-2",
+            "User Role: approved members",
+            "approved members",
+            category=RequirementCategory.USER_ROLE,
+            quote="only approved members can access pages",
+        ),
+    ]
+    brief = build_project_brief(
+        "Every page must be public to visitors without login, and only approved members can access pages.",
+        requirements,
+        [],
+        [],
+    )
+
+    assert brief.user_roles_responsibilities != "To be confirmed."
+    assert "Visitors can browse public clinic information" in brief.user_roles_responsibilities
+    assert "Approved members" in brief.user_roles_responsibilities
+

@@ -135,4 +135,38 @@ describe('requirementReview utilities', () => {
     expect(updated.open_questions).toContain('Clarify "Fast response times"')
     expect(sampleRequirements).toEqual(originalCopy)
   })
+
+  it('syncs accepted, edited, and rejected user role requirements into user_roles_responsibilities', () => {
+    const roleReqs = [
+      {
+        id: 'role-1',
+        title: 'User Role: visitors',
+        description: 'Visitors without login',
+        category: 'user_role',
+        status: 'confirmed',
+        verification_outcome: 'supported',
+      },
+      {
+        id: 'role-2',
+        title: 'User Role: approved members',
+        description: 'Approved members can view appointment records.',
+        category: 'user_role',
+        status: 'confirmed',
+        verification_outcome: 'supported',
+      },
+    ]
+    const updated = applyReviewsToBrief(
+      { ...sampleBaseBrief, user_roles_responsibilities: '- visitors\n- approved members' },
+      roleReqs,
+      [],
+      [],
+      {
+        'role-1': { decision: 'rejected' },
+        'role-2': { decision: 'accepted', description: 'Approved clinic members can manage appointments.' },
+      },
+    )
+
+    expect(updated.user_roles_responsibilities).toContain('Approved clinic members can manage appointments.')
+    expect(updated.user_roles_responsibilities).not.toContain('Visitors without login')
+  })
 })

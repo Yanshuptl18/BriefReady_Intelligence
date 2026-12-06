@@ -94,6 +94,9 @@ export function applyReviewsToBrief(baseBrief, requirements = [], deliverables =
   const nonFunctionalConfirmed = activeItems.filter(
     (item) => item.raw.category === 'non_functional' && isConfirmedActive(item),
   )
+  const rolesConfirmed = activeItems.filter(
+    (item) => item.raw.category === 'user_role' && isConfirmedActive(item),
+  )
   const technicalConfirmed = activeItems.filter(
     (item) =>
       ['integration', 'constraint', 'platform', 'dependency_assumption'].includes(item.raw.category)
@@ -190,12 +193,26 @@ export function applyReviewsToBrief(baseBrief, requirements = [], deliverables =
     ? objectives.map((item, idx) => `OBJ-${String(idx + 1).padStart(2, '0')} — ${item.description}`).join('\n')
     : (baseBrief.objectives || 'To be confirmed.')
 
+  const hasRoleRequirements = requirements.some((req) => req.category === 'user_role')
+  const roleLines = rolesConfirmed.map((item) => {
+    const label = item.title.replace(/^(?:user\s+role|role):\s*/i, '').trim()
+    const desc = (item.description || '').trim()
+    if (desc && desc.toLowerCase() !== label.toLowerCase() && desc.split(/\s+/).length >= 2) {
+      return `- ${label ? `${label}: ${desc}` : desc}`
+    }
+    return `- ${label || desc}`
+  })
+  const userRolesText = hasRoleRequirements
+    ? (dedupeLines(roleLines).join('\n') || 'To be confirmed.')
+    : (baseBrief.user_roles_responsibilities || 'To be confirmed.')
+
   return {
     ...baseBrief,
     project_overview: overview,
     objectives: objectivesText,
     functional_requirements: functionalLines.join('\n').trim() || 'To be confirmed.',
     non_functional_requirements: nfrLines.join('\n').trim() || 'To be confirmed.',
+    user_roles_responsibilities: userRolesText,
     technical_considerations: dedupeLines(technicalLines).join('\n') || 'To be confirmed.',
     deliverables: dedupeLines(deliverableLines).join('\n') || 'To be confirmed.',
     assumptions: assumptionLines.join('\n').trim(),

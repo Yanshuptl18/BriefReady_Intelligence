@@ -10,12 +10,17 @@ from app.schemas.requirement import (
     VerificationOutcome,
 )
 
-_CONTRAST = re.compile(r"(?:\s+(?:but|however|whereas|while)\s+|(?<=[.!?])\s+|\n+)", re.I)
+_CONTRAST = re.compile(
+    r"(?:\s+(?:but|however|whereas|while)\s+|,\s+and\s+|;\s+|"
+    r"\s+and\s+(?=(?:only|no\s+login|without\s+(?:login|authentication)|approved\s+members?|members?\s+only|public(?:ly)?|private|restricted\s+to)\b)|"
+    r"(?<=[.!?])\s+|\n+)",
+    re.I,
+)
 _AXES = (
     (
         "website access",
-        re.compile(r"\b(?:public|open to everyone|anyone can access)\b", re.I),
-        re.compile(r"\b(?:private|only approved|members? only|restricted to|only members|only authorized)\b", re.I),
+        re.compile(r"\b(?:public(?:ly)?(?:\s+(?:to|for|accessible|available|open))?|open to (?:everyone|all(?:\s+(?:visitors?|users?))?)|anyone can (?:access|view)|visitors? without login)\b", re.I),
+        re.compile(r"\b(?:private|only approved(?:\s+(?:members?|users?))?|approved (?:members?|users?)\s+only|members?[- ]only|restricted to(?:\s+(?:approved|authorized|registered|members?|users?))?|limited to(?:\s+(?:approved|authorized|registered|members?|users?))?|only (?:approved\s+)?(?:members?|authorized(?:\s+users?)?))\b", re.I),
         "The request says the website should be public and also restricted to approved members.",
         "Should the website be publicly accessible to everyone, or restricted to approved members only?",
     ),
@@ -116,8 +121,8 @@ def reconcile_conflicts(requirements: list[Requirement], conflicts: list[Require
         left_quote, right_quote = (item.evidence_quote or "" for item in pair)
         for candidate in list(remaining):
             quote = candidate.evidence_quote or ""
-            left_match = left_quote in quote or (len(quote) >= 20 and quote in left_quote)
-            right_match = right_quote in quote or (len(quote) >= 20 and quote in right_quote)
+            left_match = _quotes_overlap(quote, left_quote)
+            right_match = _quotes_overlap(quote, right_quote)
             if left_match and right_match:
                 remaining.remove(candidate)
             elif left_match or right_match:
@@ -129,7 +134,7 @@ def reconcile_conflicts(requirements: list[Requirement], conflicts: list[Require
                     "needs_human_review": True,
                 })
         for conflict in pair:
-            if not any(_quote_key(item.evidence_quote or "") == _quote_key(conflict.evidence_quote or "") for item in remaining):
+            if not any(_quotes_overlap(item.evidence_quote or "", conflict.evidence_quote or "") for item in remaining):
                 additions.append(conflict)
     return [*remaining, *additions]
 
@@ -201,6 +206,16 @@ def _budget_amount(segment: str) -> str | None:
 
 def _quote_key(value: str) -> str:
     return " ".join(re.sub(r"[^\w]+", " ", value.casefold()).split())
+
+
+def _quotes_overlap(candidate_quote: str, conflict_quote: str) -> bool:
+    cand_key = _quote_key(candidate_quote)
+    conf_key = _quote_key(conflict_quote)
+    if not cand_key or not conf_key:
+        return False
+    if conf_key in cand_key:
+        return True
+    return (len(cand_key) >= 12 and len(cand_key.split()) >= 2) and cand_key in conf_key
 
 
 def _slug(value: str) -> str:
