@@ -22,6 +22,7 @@ class SemanticVerificationDecision(APIModel):
     verification_outcome: VerificationOutcome
     verification_explanation: str = Field(min_length=1, max_length=300)
     supporting_quote: str = Field(max_length=1_000)
+    supporting_quotes: list[str] = Field(default_factory=list, max_length=5)
     confidence: float = Field(ge=0, le=1)
     needs_human_review: bool
 

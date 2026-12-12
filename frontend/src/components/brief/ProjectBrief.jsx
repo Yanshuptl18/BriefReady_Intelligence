@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BRIEF_FIELDS, executionModeLabel, formatBrief } from '../../utils/formatBrief.js'
+import {
+  BRIEF_FIELDS,
+  buildExportFilename,
+  downloadTextFile,
+  executionModeLabel,
+  formatBrief,
+  formatBriefJson,
+  formatBriefMarkdown,
+} from '../../utils/formatBrief.js'
 import { exportBriefPdf } from '../../utils/exportBriefPdf.js'
 import { formatReviewSummaryLine } from '../../utils/requirementReview.js'
 import Button from '../common/Button.jsx'
@@ -13,11 +21,17 @@ export default function ProjectBrief({
   originalBrief,
   domain,
   executionMode,
+  requirements = [],
+  clarificationQuestions = [],
+  deliverables = [],
+  completedIds = [],
+  requirementReviews = {},
   reviewSummary = null,
   hasManualBriefEdits = false,
   onSyncReviewsToBrief,
   onSaveBrief,
   onStartNew,
+  onClearSavedDraft,
   onDirtyChange,
 }) {
   const [savedBrief, setSavedBrief] = useState(brief)
@@ -104,6 +118,44 @@ export default function ProjectBrief({
     }
   }
 
+  function downloadMarkdown() {
+    try {
+      const content = formatBriefMarkdown(current, {
+        domain,
+        executionMode,
+        reviewSummary,
+        requirements,
+        clarificationQuestions,
+        deliverables,
+        completedIds,
+        requirementReviews,
+      })
+      const filename = downloadTextFile(content, buildExportFilename('md'), 'text/markdown;charset=utf-8')
+      setCopyFeedback(`Markdown exported: ${filename}`)
+    } catch {
+      setCopyFeedback('Markdown export failed in this browser.')
+    }
+  }
+
+  function downloadJson() {
+    try {
+      const content = formatBriefJson(current, {
+        domain,
+        executionMode,
+        reviewSummary,
+        requirements,
+        clarificationQuestions,
+        deliverables,
+        completedIds,
+        requirementReviews,
+      })
+      const filename = downloadTextFile(content, buildExportFilename('json'), 'application/json;charset=utf-8')
+      setCopyFeedback(`JSON exported: ${filename}`)
+    } catch {
+      setCopyFeedback('JSON export failed in this browser.')
+    }
+  }
+
   return (
     <section className="brief-panel" aria-labelledby="brief-title">
       <div className="brief-heading">
@@ -183,8 +235,11 @@ export default function ProjectBrief({
           )}
         </div>
         <div className="brief-actions-right">
+          {onClearSavedDraft && <Button type="button" variant="quiet" onClick={onClearSavedDraft}>Clear saved draft</Button>}
           <Button type="button" variant="quiet" onClick={onStartNew}>Start new analysis</Button>
           <Button type="button" variant="quiet" onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button>
+          <Button type="button" variant="quiet" onClick={downloadMarkdown}>Export Markdown</Button>
+          <Button type="button" variant="quiet" onClick={downloadJson}>Export JSON</Button>
           <Button type="button" onClick={downloadPdf}>Download PDF <span aria-hidden="true">↓</span></Button>
         </div>
       </div>

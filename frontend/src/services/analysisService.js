@@ -31,7 +31,10 @@ export function isAnalysisResponse(value) {
     && Array.isArray(value.requirements)
     && value.requirements.every((item) => item && typeof item.id === 'string' && typeof item.title === 'string'
       && typeof item.description === 'string' && ['confirmed', 'unclear', 'missing'].includes(item.status)
-      && ['supported', 'partially_supported', 'contradicted', 'insufficient_evidence'].includes(item.verification_outcome))
+      && ['supported', 'partially_supported', 'contradicted', 'insufficient_evidence'].includes(item.verification_outcome)
+      && (item.evidence_spans == null || (Array.isArray(item.evidence_spans) && item.evidence_spans.every((span) => (
+        span && typeof span.start === 'number' && typeof span.end === 'number' && typeof span.quote === 'string'
+      )))))
     && Array.isArray(value.clarification_questions)
     && value.clarification_questions.every((item) => item && typeof item.id === 'string' && typeof item.question === 'string'
       && ['blocking', 'important', 'minor'].includes(item.priority))

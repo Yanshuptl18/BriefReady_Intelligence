@@ -38,7 +38,7 @@ unless the client message supports it:
 
 _ACTION_TERMS = re.compile(
     r"\b(need|want|must|shall|should|will|can|build|create|develop|include|provide|allow|enable|support|browse|add|place|manage|register|"
-    r"integrat\w*|require|launch\w*|deliver|display\w*|show\w*|refresh\w*|filter\w*|store\w*|save\w*|retriev\w*|return\w*|calculat\w*|search\w*|generat\w*|print\w*|send\w*|notif\w*|delet\w*|updat\w*|upload\w*|download\w*|accept\w*|prevent\w*|"
+    r"integrat\w*|require|launch\w*|deliver|view\w*|display\w*|show\w*|refresh\w*|filter\w*|store\w*|save\w*|retriev\w*|return\w*|calculat\w*|search\w*|generat\w*|print\w*|send\w*|notif\w*|delet\w*|updat\w*|upload\w*|download\w*|accept\w*|prevent\w*|"
     r"ability|import\w*|export\w*|provision\w*|migrat\w*|archiv\w*|forward\w*|reply|customiz\w*|spell.check|schedule|share|capture|select|control|run|process|operate|"
     r"website|web app|mobile app|application|dataset|model)\b",
     re.IGNORECASE,
@@ -51,6 +51,17 @@ _VAGUE_TERMS = re.compile(
 _CONDITIONAL_TERMS = re.compile(
     r"\b(?:if\s+(?:it\s+is\s+)?possible|if\s+feasible|if\s+budget\s+permits|"
     r"if\s+time\s+allows|ideally|preferably|if\s+practical|subject\s+to\s+approval)\b",
+    re.IGNORECASE,
+)
+_CLAUSE_MODIFIER_TERMS = re.compile(
+    r"\b(?:only\s+if|unless|except(?:\s+(?:for|when|if|that))?|provided\s+that|"
+    r"as\s+long\s+as|excluding|other\s+than)\b",
+    re.IGNORECASE,
+)
+_DOUBLE_NEGATION_TERMS = re.compile(
+    r"\b(?:not\s+(?:impossible|uncommon|unlikely|unheard\s+of|unable|without)|"
+    r"never\s+without|cannot\s+(?:\w+\s+){0,3}without|"
+    r"no\s+(?:\w+\s+){1,4}without|not\s+unless)\b",
     re.IGNORECASE,
 )
 _NEGATED_VENDOR = re.compile(
@@ -168,20 +179,26 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
         ))
         if _ACTION_TERMS.search(sentence) and not generic_objective:
             vague = bool(_VAGUE_TERMS.search(sentence))
+            double_negated = bool(_DOUBLE_NEGATION_TERMS.search(sentence))
+            restricted_condition = bool(_CLAUSE_MODIFIER_TERMS.search(sentence))
             kind = _requirement_kind(sentence)
             negated_quality = kind == "non_functional" and is_negated_quality(sentence)
             candidate = RequirementCandidate(
                 title=_fallback_title(sentence),
                 details=truncate_at_word_boundary(sentence, 1_000),
                 kind=kind,
-                status=RequirementStatus.UNCLEAR if (vague or conditional or negated_quality or (
+                status=RequirementStatus.UNCLEAR if (vague or conditional or double_negated or negated_quality or (
                     re.search(r"\bbudget\b", sentence, re.I)
                     and re.search(r"\b(?:not finalized|not finalised|undecided|not decided|not determined|to be confirmed)\b", sentence, re.I)
                 )) else RequirementStatus.CONFIRMED,
                 evidence_quote=sentence,
                 ambiguity_reason=(
                     "Conditional wording is not an agreed commitment; confirm whether it is in scope."
-                    if conditional else "Negated quality wording is retained for review and is not treated as a confirmed requirement." if negated_quality else "Local rules detected vague wording." if vague else ""
+                    if conditional else "Double-negative or layered negation wording requires human confirmation." if double_negated
+                    else "Negated quality wording is retained for review and is not treated as a confirmed requirement." if negated_quality
+                    else "Local rules detected vague wording." if vague
+                    else "Contains an explicit condition or exclusion; confirm boundary rules during review." if restricted_condition
+                    else ""
                 ),
             )
             _append_unique_requirement(requirements, candidate)
@@ -230,6 +247,10 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
             ))
 
     missing: list[str] = []
+    def _add_missing(label: str) -> None:
+        if label not in missing and len(missing) < 20:
+            missing.append(label)
+
     payment_requested = bool(re.search(r"\b(payment|payments|checkout|billing)\b", text, re.I))
     provider_named = any(
         re.search(rf"\b{re.escape(provider)}\b", text, re.I)
@@ -241,26 +262,79 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
         r"\b(not selected|haven't selected|have not selected|not sure|undecided|to be confirmed|not decided)\b",
         text, re.I,
     ))
-    if payment_requested and not provider_named and (provider_undecided or re.search(r"\b(payment|payments|checkout|billing)\s+(?:integration|processing|gateway)\b", text, re.I)):
-        missing.append("Payment provider")
+    if payment_requested and not provider_named and (
+        provider_undecided
+        or re.search(r"\b(payment|payments|checkout|billing)\s+(?:integration|processing|gateway)\b|\bonline\s+payments?\b|\bpay\s+online\b", text, re.I)
+    ):
+        _add_missing("Payment provider")
+
+    auth_requested = bool(re.search(r"\b(?:log\s*in|sign\s*in|authentication|auth|create\s+accounts?|user\s+accounts?|register)\b", text, re.I))
+    auth_method_named = bool(re.search(
+        r"\b(?:email\s*(?:and|/)\s*password|oauth|sso|single\s+sign[- ]on|saml|oidc|google\s+login|magic\s+link|otp|mfa|two[- ]factor|2fa|passkey|biometric|jwt|session\s+cookie)\b",
+        text, re.I,
+    ))
+    if auth_requested and not auth_method_named and not re.search(r"\bwithout\s+(?:login|logging\s+in|authentication|an?\s+account)\b", text, re.I):
+        _add_missing("Authentication method")
+
     undecided_budget = bool(re.search(
         r"\b(?:budget|cost)\b.{0,35}\b(?:not finalized|not finalised|undecided|not decided|not determined|to be confirmed)\b",
         text,
         re.I,
     ))
-    if undecided_budget:
-        missing.append("Budget range")
-    elif not fact_groups["budget"] or not _has_budget_amount(text):
-        missing.append("Budget range")
+    if undecided_budget or not fact_groups["budget"] or not _has_budget_amount(text):
+        _add_missing("Budget range")
     if not fact_groups["timeline"] or _VAGUE_TERMS.search(" ".join(f.value for f in fact_groups["timeline"])):
-        missing.append("Target deadline")
-    if request.domain is Domain.MOBILE_APPLICATIONS and not re.search(r"\b(android|iOS)\b", text, re.I):
-        missing.append("Target mobile platform (Android or iOS)")
+        _add_missing("Target deadline")
+
+    if request.domain is Domain.WEB_DEVELOPMENT:
+        if re.search(r"\b(?:deploy|deployment|host|hosting|production)\b", text, re.I) and not re.search(
+            r"\b(?:aws|gcp|google\s+cloud|azure|vercel|render|netlify|heroku|docker|kubernetes|on[- ]prem(?:ise)?|self[- ]hosted|cloud)\b",
+            text, re.I,
+        ):
+            _add_missing("Hosting and deployment environment")
+        if re.search(r"\b(?:third[- ]party|external\s+api|crm|erp|webhook|sms\s+service|email\s+service)\b", text, re.I) and not re.search(
+            r"\b(?:sendgrid|twilio|salesforce|hubspot|shopify|stripe|paypal|slack|zapier|mailgun)\b", text, re.I,
+        ):
+            _add_missing("Third-party integration details")
+    elif request.domain is Domain.MOBILE_APPLICATIONS:
+        if not re.search(r"\b(android|iOS|cross[- ]platform|flutter|react\s+native)\b", text, re.I):
+            _add_missing("Target mobile platform (Android or iOS)")
+        if re.search(r"\b(?:push\s+notification|notifications?|alerts?|reminders?)\b", text, re.I) and not re.search(
+            r"\b(?:apns|fcm|firebase\s+cloud\s+messaging|onesignal|trigger\w*|schedule\w*|when\s+\w+\s+happens)\b", text, re.I,
+        ):
+            _add_missing("Notification triggers and delivery service")
+        if re.search(r"\boffline\b", text, re.I) and not re.search(
+            r"\b(?:conflict\s+resolution|last[- ]write|sync\s+(?:strategy|queue|interval)|merge\s+policy|read[- ]only\s+cache)\b", text, re.I,
+        ):
+            _add_missing("Offline sync and conflict strategy")
+        if re.search(r"\b(?:camera|gps|location|microphone|biometric|bluetooth|contacts|sensor|permission)\b", text, re.I) and not re.search(
+            r"\b(?:denied|permission\s+denied|fallback|prompt\s+when|runtime\s+permission)\b", text, re.I,
+        ):
+            _add_missing("Device permissions and fallback behavior")
+        if re.search(r"\b(?:backend|server|sync|cloud|api)\b", text, re.I) and not re.search(
+            r"\b(?:rest|graphql|grpc|firebase|supabase|postgresql|mysql|endpoint)\b", text, re.I,
+        ):
+            _add_missing("Backend API specification")
     elif request.domain is Domain.AI_DATA_SCIENCE:
-        if not re.search(r"\b(data source|dataset|data from|CSV|database)\b", text, re.I):
-            missing.append("Data source")
-        if not re.search(r"\b(metric|accuracy|precision|recall|evaluate|evaluation)\b", text, re.I):
-            missing.append("Model evaluation criteria")
+        if not re.search(r"\b(data\s+source|dataset|datasets|data\s+from|csv|parquet|json|sql|database|warehouse|records)\b", text, re.I):
+            _add_missing("Data source")
+        elif not re.search(r"\b(?:owner|ownership|access\s+rights|provided\s+by|public\s+dataset|internal\s+database|client\s+data)\b", text, re.I):
+            _add_missing("Data ownership and access permissions")
+        if re.search(r"\b(?:predict\w*|classif\w*|forecast\w*|detect\w*|recommend\w*|model|ai|machine\s+learning)\b", text, re.I) and not re.search(
+            r"\b(?:target\s+(?:column|variable|label|metric)|predict\s+(?:whether|churn|fraud|price|demand|risk|score|class)|classif\w+\s+(?:into|whether|tickets|images|text))\b",
+            text, re.I,
+        ):
+            _add_missing("Prediction target definition")
+        if not re.search(r"\b(metric|metrics|accuracy|precision|recall|f1|rmse|mae|auc|roc|evaluate|evaluation)\b", text, re.I):
+            _add_missing("Model evaluation criteria")
+        if re.search(r"\b(?:deploy\w*|production|retrain\w*|monitor\w*|drift|inference)\b", text, re.I) and not re.search(
+            r"\b(?:batch|real[- ]time|latency|schedule|weekly|monthly|threshold|alerting)\b", text, re.I,
+        ):
+            _add_missing("Model deployment and monitoring plan")
+        if re.search(r"\b(?:patient|medical|health|financial|personal|pii|gdpr|hipaa|children|(?:customer|user)\s+(?:data|records|profiles))\b", text, re.I) and not re.search(
+            r"\b(?:anonymi[sz]\w*|de[- ]identif\w*|encrypt\w*|retention|consent|compliant|compliance)\b", text, re.I,
+        ):
+            _add_missing("Data privacy and compliance controls")
 
     result = ExtractionResult(
         objective=objective,
@@ -307,14 +381,34 @@ def _fallback_title(sentence: str) -> str:
 
 
 def _split_requirement_clauses(sentence: str) -> list[str]:
-    """Split common feature lists into traceable source clauses without rewriting them."""
-    if _CONDITIONAL_TERMS.search(sentence):
-        # Keep condition and action together so a conditional prefix cannot be
-        # stripped from its clause and turn the feature into an unconditional one.
-        return [sentence.strip()]
+    """Split independent compound clauses into exact substrings without breaking conditions or exclusions."""
+    stripped = sentence.strip()
+    if not stripped:
+        return []
+    if _CONDITIONAL_TERMS.search(stripped) or _CLAUSE_MODIFIER_TERMS.search(stripped):
+        # Keep condition/exclusion clauses attached to the requirement they govern.
+        return [stripped]
+    # Split independent semicolon or contrast clauses while keeping exact substrings.
+    segments = [
+        segment.strip(" ,;")
+        for segment in re.split(r";\s+|,\s+(?=(?:while|whereas)\s+)", stripped, flags=re.I)
+        if segment and segment.strip(" ,;")
+    ]
     verbs = r"(?:browse|add|place|manage|create|send|view|search|filter|upload|download|track|book|schedule|pay|checkout|register|log\s+in|sign\s+in)"
-    pattern = re.compile(rf",\s*(?:and\s+)?(?={verbs}\b)|\s+and\s+(?={verbs}\b)", re.I)
-    parts = [part.strip() for part in pattern.split(sentence) if part and part.strip()]
+    actors = r"(?:customers|users|admins|administrators|staff|managers|sellers|buyers|clients|visitors|members|guests|they)"
+    system_nouns = r"the\s+(?:system|app|application|website|platform|model|api|dashboard|service)"
+    modals = r"(?:can|may|must|should|shall|will|need\s+to|needs\s+to|want\s+to|cannot|can't|must\s+not|should\s+not|shall\s+not|are\s+able\s+to|is\s+able\s+to)"
+    pattern = re.compile(
+        rf",\s*(?:and\s+)?(?={verbs}\b|(?:{actors}|{system_nouns})\s+{modals}\b)|\s+and\s+(?={verbs}\b|(?:{actors}|{system_nouns})\s+{modals}\b)",
+        re.I,
+    )
+    parts: list[str] = []
+    for segment in segments or [stripped]:
+        subparts = [part.strip() for part in pattern.split(segment) if part and part.strip()]
+        if len(subparts) > 1 and any(len(part.split()) < 2 for part in subparts):
+            parts.append(segment)
+        else:
+            parts.extend(subparts)
     if parts:
         # An unfinished conjunction fragment is not a requirement. Removing it
         # leaves an exact, shorter substring from the user's original source.

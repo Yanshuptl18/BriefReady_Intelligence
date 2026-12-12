@@ -12,9 +12,10 @@ from app.schemas.requirement import (
     EvidenceMatchType,
     Requirement,
     RequirementStatus,
+    SourceSpan,
     VerificationOutcome,
 )
-from app.services.evidence_matcher import match_evidence_quote, source_substring
+from app.services.evidence_matcher import match_evidence_quote, match_evidence_spans, merge_source_spans, source_substring
 from app.services.text_utils import truncate_at_word_boundary
 
 MAX_SEMANTIC_BATCH = 12
@@ -23,6 +24,31 @@ _AMBIGUOUS_WORDING = re.compile(
     r"\b(fast|quick|quickly|soon|asap|easy|simple|modern|intuitive|user[- ]friendly|"
     r"high[- ]quality|robust|secure|flexible|efficient|scalable|etc\.?|somehow)\b",
     re.IGNORECASE,
+)
+_DOUBLE_NEGATION = re.compile(
+    r"\b(?:not\s+(?:impossible|uncommon|unlikely|unheard\s+of|unable|without)|"
+    r"never\s+without|cannot\s+(?:\w+\s+){0,3}without|"
+    r"no\s+(?:\w+\s+){1,4}without|not\s+unless)\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_RESTRICTIVE_CONDITION = re.compile(
+    r"\b(?:only\s+if|unless|except(?:\s+(?:for|when|if|that))?|provided\s+that|"
+    r"as\s+long\s+as|excluding|other\s+than)\b",
+    re.IGNORECASE,
+)
+_CONDITION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bonly\s+if\b", re.I),
+    re.compile(r"\bunless\b", re.I),
+    re.compile(r"\bexcept\b", re.I),
+    re.compile(r"\bprovided\s+that\b", re.I),
+    re.compile(r"\bas\s+long\s+as\b", re.I),
+    re.compile(r"\bexcluding\b|\bother\s+than\b", re.I),
+    re.compile(r"\bif\s+(?:it\s+is\s+)?possible\b|\bif\s+feasible\b|\bif\s+budget\s+permits\b|\bif\s+time\s+allows\b|\bideally\b|\bpreferably\b|\bsubject\s+to\s+approval\b", re.I),
+)
+_NEGATION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:not|never|cannot|can't|must\s+not|should\s+not|shall\s+not|do\s+not|don't|does\s+not|doesn't)\b", re.I),
+    re.compile(r"\bwithout\b", re.I),
+    re.compile(r"\b(?:exclude|excluding|excluded|prohibit\w*|forbid\w*|disable\w*)\b", re.I),
 )
 
 VERIFICATION_SYSTEM_INSTRUCTION = """Verify candidate requirements against the original client message.
@@ -92,8 +118,25 @@ def verify_requirements(
         if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
             match = match_evidence_quote(original_text, requirement.evidence_quote)
             source_quote = source_substring(original_text, match)
-            if source_quote is not None:
-                matched[requirement.id] = (requirement.model_copy(update={"evidence_quote": source_quote}), source_quote)
+            spans = merge_source_spans([
+                *requirement.evidence_spans,
+                *match_evidence_spans(original_text, requirement.evidence_quote),
+            ])
+            if source_quote is not None or spans:
+                matched[requirement.id] = (
+                    requirement.model_copy(
+                        update={
+                            "evidence_quote": source_quote or requirement.evidence_quote,
+                            "evidence_spans": spans,
+                            "evidence_match_type": (
+                                EvidenceMatchType.EXACT
+                                if (match.exact_match or (spans and all(s.match_type is EvidenceMatchType.EXACT for s in spans)))
+                                else EvidenceMatchType.NORMALIZED
+                            ),
+                        }
+                    ),
+                    source_quote or requirement.evidence_quote,
+                )
             else:
                 matched[requirement.id] = (_unmatched_result(requirement), None)
             continue
@@ -106,6 +149,12 @@ def verify_requirements(
 
         match = match_evidence_quote(original_text, requirement.evidence_quote)
         source_quote = source_substring(original_text, match)
+        spans = merge_source_spans([
+            *requirement.evidence_spans,
+            *match_evidence_spans(original_text, requirement.evidence_quote),
+        ])
+        if source_quote is None and spans:
+            source_quote = " ... ".join(span.quote for span in spans)
         if source_quote is None:
             matched[requirement.id] = (_unmatched_result(requirement), None)
             continue
@@ -113,12 +162,16 @@ def verify_requirements(
         normalized_requirement = _collapse(requirement.description)
         normalized_quote = _collapse(source_quote)
         directly_equivalent = normalized_requirement.casefold() == normalized_quote.casefold()
+        match_type = (
+            EvidenceMatchType.EXACT
+            if (match.exact_match or (spans and all(span.match_type is EvidenceMatchType.EXACT for span in spans)))
+            else EvidenceMatchType.NORMALIZED
+        )
         candidate = requirement.model_copy(
             update={
                 "evidence_quote": source_quote,
-                "evidence_match_type": (
-                    EvidenceMatchType.EXACT if match.exact_match else EvidenceMatchType.NORMALIZED
-                ),
+                "evidence_spans": spans,
+                "evidence_match_type": match_type,
             }
         )
         matched[requirement.id] = (candidate, source_quote)
@@ -220,11 +273,18 @@ def _apply_semantic_decision(
     proposed_quote = decision.supporting_quote or requirement.evidence_quote or ""
     match = match_evidence_quote(original_text, proposed_quote)
     verified_quote = source_substring(original_text, match)
+    spans = merge_source_spans([
+        *requirement.evidence_spans,
+        *match_evidence_spans(original_text, [*decision.supporting_quotes, proposed_quote]),
+    ])
+    if verified_quote is None and spans:
+        verified_quote = " ... ".join(span.quote for span in spans)
     if verified_quote is None:
         return requirement.model_copy(
             update={
                 "status": RequirementStatus.UNCLEAR,
                 "evidence_quote": None,
+                "evidence_spans": [],
                 "evidence_match_type": EvidenceMatchType.UNMATCHED,
                 "verification_outcome": VerificationOutcome.INSUFFICIENT_EVIDENCE,
                 "verification_explanation": "The verifier did not provide a quote found in the original message.",
@@ -236,8 +296,14 @@ def _apply_semantic_decision(
     outcome = decision.verification_outcome
     explanation = decision.verification_explanation
     needs_review = decision.needs_human_review
+    req_text = f"{requirement.title} {requirement.description}"
+    if outcome is VerificationOutcome.SUPPORTED:
+        guard = _dropped_condition_or_negation(req_text, verified_quote)
+        if guard is not None:
+            outcome, explanation = guard
+            needs_review = True
     if outcome is VerificationOutcome.SUPPORTED and _unsupported_specificity(
-        requirement.title + " " + requirement.description, verified_quote
+        req_text, verified_quote
     ):
         outcome = VerificationOutcome.PARTIALLY_SUPPORTED
         explanation = (
@@ -254,10 +320,21 @@ def _apply_semantic_decision(
 
     status = _final_status(requirement.status, outcome)
     needs_review = needs_review or status is RequirementStatus.UNCLEAR or outcome is not VerificationOutcome.SUPPORTED
+    match_type = (
+        EvidenceMatchType.NORMALIZED
+        if requirement.evidence_match_type is EvidenceMatchType.NORMALIZED
+        else (
+            EvidenceMatchType.EXACT
+            if (match.exact_match or (spans and all(span.match_type is EvidenceMatchType.EXACT for span in spans)))
+            else EvidenceMatchType.NORMALIZED
+        )
+    )
     return requirement.model_copy(
         update={
             "status": status,
             "evidence_quote": verified_quote,
+            "evidence_spans": spans,
+            "evidence_match_type": match_type,
             "verification_outcome": outcome,
             "verification_explanation": explanation,
             "confidence": decision.confidence,
@@ -267,12 +344,49 @@ def _apply_semantic_decision(
 
 
 def _deterministic_supported(requirement: Requirement, quote: str | None = None) -> Requirement:
-    if requirement.status is RequirementStatus.UNCLEAR or _AMBIGUOUS_WORDING.search(quote or requirement.description):
+    source_text = quote or requirement.description
+    if _DOUBLE_NEGATION.search(source_text):
+        return requirement.model_copy(
+            update={
+                "status": RequirementStatus.UNCLEAR,
+                "verification_outcome": VerificationOutcome.PARTIALLY_SUPPORTED,
+                "verification_explanation": (
+                    "Double-negative or layered negation wording detected; human review is required to confirm intent."
+                ),
+                "confidence": None,
+                "needs_human_review": True,
+            }
+        )
+    dropped = _dropped_condition_or_negation(f"{requirement.title} {requirement.description}", source_text)
+    if dropped is not None:
+        outcome, reason = dropped
+        return requirement.model_copy(
+            update={
+                "status": RequirementStatus.UNCLEAR,
+                "verification_outcome": outcome,
+                "verification_explanation": reason,
+                "confidence": None,
+                "needs_human_review": True,
+            }
+        )
+    if requirement.status is RequirementStatus.UNCLEAR or _AMBIGUOUS_WORDING.search(source_text):
         return requirement.model_copy(
             update={
                 "status": RequirementStatus.UNCLEAR,
                 "verification_outcome": VerificationOutcome.PARTIALLY_SUPPORTED,
                 "verification_explanation": requirement.verification_explanation or "The source text matches, but the extracted wording remains ambiguous.",
+                "confidence": None,
+                "needs_human_review": True,
+            }
+        )
+    if _EXPLICIT_RESTRICTIVE_CONDITION.search(source_text):
+        return requirement.model_copy(
+            update={
+                "verification_outcome": VerificationOutcome.SUPPORTED,
+                "verification_explanation": (
+                    "The requirement preserves its source wording, and its explicit condition or restriction "
+                    "is flagged for human review before sign-off."
+                ),
                 "confidence": None,
                 "needs_human_review": True,
             }
@@ -291,6 +405,18 @@ def _deterministic_result(requirement: Requirement) -> Requirement:
     quote = requirement.evidence_quote or ""
     if _collapse(quote).casefold() == _collapse(requirement.description).casefold() and quote:
         return _deterministic_supported(requirement, quote)
+    dropped = _dropped_condition_or_negation(f"{requirement.title} {requirement.description}", quote) if quote else None
+    if dropped is not None:
+        outcome, explanation = dropped
+        return requirement.model_copy(
+            update={
+                "status": RequirementStatus.UNCLEAR,
+                "verification_outcome": outcome,
+                "verification_explanation": explanation,
+                "confidence": None,
+                "needs_human_review": True,
+            }
+        )
     outcome = (
         VerificationOutcome.PARTIALLY_SUPPORTED
         if requirement.status is RequirementStatus.UNCLEAR
@@ -315,6 +441,7 @@ def _missing_result(requirement: Requirement) -> Requirement:
         update={
             "status": RequirementStatus.MISSING,
             "evidence_quote": None,
+            "evidence_spans": [],
             "evidence_match_type": EvidenceMatchType.NONE,
             "verification_outcome": VerificationOutcome.INSUFFICIENT_EVIDENCE,
             "verification_explanation": "No source wording was provided for this missing specification.",
@@ -329,6 +456,7 @@ def _unmatched_result(requirement: Requirement) -> Requirement:
         update={
             "status": RequirementStatus.UNCLEAR,
             "evidence_quote": None,
+            "evidence_spans": [],
             "evidence_match_type": EvidenceMatchType.UNMATCHED,
             "verification_outcome": VerificationOutcome.INSUFFICIENT_EVIDENCE,
             "verification_explanation": "The candidate quote was not found in the original message.",
@@ -343,6 +471,7 @@ def _no_quote_result(requirement: Requirement) -> Requirement:
         update={
             "status": RequirementStatus.UNCLEAR,
             "evidence_quote": None,
+            "evidence_spans": [],
             "evidence_match_type": EvidenceMatchType.NONE,
             "verification_outcome": VerificationOutcome.INSUFFICIENT_EVIDENCE,
             "verification_explanation": "No supporting quote was provided; the claim cannot be confirmed.",
@@ -350,6 +479,29 @@ def _no_quote_result(requirement: Requirement) -> Requirement:
             "needs_human_review": True,
         }
     )
+
+
+def _dropped_condition_or_negation(
+    requirement_text: str, verified_quote: str
+) -> tuple[VerificationOutcome, str] | None:
+    if _DOUBLE_NEGATION.search(verified_quote):
+        return (
+            VerificationOutcome.PARTIALLY_SUPPORTED,
+            "Double-negative or layered negation wording detected; human review is required to confirm intent.",
+        )
+    for pattern in _CONDITION_PATTERNS:
+        if pattern.search(verified_quote) and not pattern.search(requirement_text):
+            return (
+                VerificationOutcome.PARTIALLY_SUPPORTED,
+                "The source quote includes a condition or restriction that is omitted from the extracted wording.",
+            )
+    for pattern in _NEGATION_PATTERNS:
+        if pattern.search(verified_quote) and not pattern.search(requirement_text):
+            return (
+                VerificationOutcome.CONTRADICTED,
+                "The source quote contains a negation or exclusion that is omitted from the extracted requirement.",
+            )
+    return None
 
 
 def _final_status(preliminary: RequirementStatus, outcome: VerificationOutcome) -> RequirementStatus:

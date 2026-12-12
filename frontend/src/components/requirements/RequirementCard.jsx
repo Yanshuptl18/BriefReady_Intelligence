@@ -44,16 +44,25 @@ export default function RequirementCard({
   review,
   onReviewChange,
   isHighlighted = false,
+  onHighlightTarget,
+  highlightPayload = null,
   onHighlightQuote,
 }) {
   const status = requirement.status
   const outcome = requirement.verification_outcome
   const contradicted = outcome === 'contradicted'
-  const quotes = contradicted ? conflictingQuotes.filter(Boolean) : [requirement.evidence_quote].filter(Boolean)
+  const spanQuotes = Array.isArray(requirement.evidence_spans) && requirement.evidence_spans.length > 1
+    ? requirement.evidence_spans.map((span) => span.quote).filter(Boolean)
+    : []
+  const quotes = contradicted
+    ? (conflictingQuotes.filter(Boolean).length ? conflictingQuotes.filter(Boolean) : spanQuotes.length ? spanQuotes : [requirement.evidence_quote].filter(Boolean))
+    : (spanQuotes.length ? spanQuotes : [requirement.evidence_quote].filter(Boolean))
   const evidenceLabel = contradicted
     ? (quotes.length ? 'CONFLICTING SOURCE STATEMENTS' : 'CONFLICT — SOURCE EVIDENCE UNAVAILABLE')
     : requirement.evidence_quote
-      ? (requirement.evidence_match_type && requirement.evidence_match_type !== 'none' ? `SOURCE QUOTE · ${requirement.evidence_match_type}` : 'SOURCE STATEMENT')
+      ? (requirement.evidence_match_type && requirement.evidence_match_type !== 'none'
+          ? `SOURCE QUOTE · ${requirement.evidence_match_type}${spanQuotes.length > 1 ? ` · ${spanQuotes.length} spans` : ''}`
+          : 'SOURCE STATEMENT')
       : status === 'missing' ? 'NOT SPECIFIED IN REQUEST' : 'NO VERIFIED SOURCE QUOTE'
 
   const reviewed = getReviewedRequirement(requirement, review)
@@ -118,8 +127,14 @@ export default function RequirementCard({
         <p>{reviewed.description}</p>
 
         {reviewed.edited && (
-          <div className="original-extracted-note">
-            <strong>Original extracted wording:</strong> {requirement.title} — {requirement.description}
+          <div className="original-extracted-note" role="region" aria-label="Edited versus original extracted wording comparison">
+            <div className="comparison-row">
+              <span className="comparison-label">Active reviewed wording:</span>{' '}
+              <span>{reviewed.title} — {reviewed.description}</span>
+            </div>
+            <div className="comparison-row comparison-original">
+              <strong>Original extracted wording:</strong> {requirement.title} — {requirement.description}
+            </div>
           </div>
         )}
 
@@ -206,12 +221,22 @@ export default function RequirementCard({
                 Reset review
               </button>
             )}
-            {onHighlightQuote && primaryQuote && (
+            {(onHighlightTarget || onHighlightQuote) && primaryQuote && (
               <button
                 type="button"
                 className={`review-btn ${isHighlighted ? 'review-active-source' : ''}`}
                 aria-pressed={isHighlighted}
-                onClick={() => onHighlightQuote(isHighlighted ? '' : primaryQuote)}
+                onClick={() => {
+                  if (onHighlightTarget) {
+                    onHighlightTarget(isHighlighted ? null : (highlightPayload || {
+                      requirementId: requirement.id,
+                      quote: primaryQuote,
+                      spans: requirement.evidence_spans || [],
+                    }))
+                  } else if (onHighlightQuote) {
+                    onHighlightQuote(isHighlighted ? '' : primaryQuote)
+                  }
+                }}
               >
                 {isHighlighted ? 'Clear highlight' : 'Show in source'}
               </button>

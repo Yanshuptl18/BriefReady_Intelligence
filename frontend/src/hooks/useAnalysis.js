@@ -1,18 +1,64 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEMO_ANALYSIS_RESPONSE, SAMPLE_REQUEST } from '../data/demoData.js'
 import { analyzeRequest } from '../services/analysisService.js'
+import { clearDraft, loadDraft, saveDraft } from '../utils/draftStorage.js'
 
 export const INITIAL_DOMAIN = 'web_development'
+const EMPTY_WORKSPACE_DRAFT = {
+  requirementReviews: {},
+  completedIds: [],
+  manualBrief: null,
+  hasManualBriefEdits: false,
+}
 
 export function useAnalysis() {
-  const [request, setRequest] = useState('')
-  const [domain, setDomain] = useState(INITIAL_DOMAIN)
+  const initialRef = useRef(null)
+  if (initialRef.current === null) {
+    initialRef.current = loadDraft()
+  }
+  const initial = initialRef.current
+
+  const [request, setRequest] = useState(() => initial.draft?.request ?? '')
+  const [domain, setDomain] = useState(() => initial.draft?.domain ?? INITIAL_DOMAIN)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
-  const [analysis, setAnalysis] = useState(null)
-  const [sourceRequest, setSourceRequest] = useState('')
+  const [analysis, setAnalysis] = useState(() => initial.draft?.analysis ?? null)
+  const [sourceRequest, setSourceRequest] = useState(() => initial.draft?.sourceRequest ?? '')
+  const [workspaceDraft, setWorkspaceDraft] = useState(() => (
+    initial.draft
+      ? {
+          requirementReviews: initial.draft.requirementReviews || {},
+          completedIds: initial.draft.completedIds || [],
+          manualBrief: initial.draft.manualBrief || null,
+          hasManualBriefEdits: Boolean(initial.draft.hasManualBriefEdits),
+        }
+      : EMPTY_WORKSPACE_DRAFT
+  ))
   const [error, setError] = useState('')
+  const [draftNotice, setDraftNotice] = useState(() => (
+    initial.recoveredFromCorruption
+      ? 'Previous saved browser draft data was corrupted or outdated and was safely cleared.'
+      : ''
+  ))
   const activeRun = useRef(false)
   const runId = useRef(0)
+
+  const hasSavedDraft = Boolean(
+    request.trim()
+    || analysis
+    || Object.keys(workspaceDraft.requirementReviews || {}).length
+    || (workspaceDraft.completedIds && workspaceDraft.completedIds.length)
+    || workspaceDraft.hasManualBriefEdits,
+  )
+
+  useEffect(() => {
+    saveDraft({
+      request,
+      domain,
+      analysis,
+      sourceRequest,
+      ...workspaceDraft,
+    })
+  }, [request, domain, analysis, sourceRequest, workspaceDraft])
 
   function updateRequest(value) {
     setRequest(value)
@@ -38,6 +84,7 @@ export function useAnalysis() {
     setIsAnalyzing(false)
     setError('')
     setSourceRequest(SAMPLE_REQUEST)
+    setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
     setAnalysis(DEMO_ANALYSIS_RESPONSE)
     return true
   }
@@ -45,13 +92,21 @@ export function useAnalysis() {
   function reset() {
     runId.current += 1
     activeRun.current = false
+    clearDraft()
     setRequest('')
     setDomain(INITIAL_DOMAIN)
     setIsAnalyzing(false)
     setAnalysis(null)
     setSourceRequest('')
+    setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
     setError('')
+    setDraftNotice('')
   }
+
+  const clearSavedDraft = useCallback(() => {
+    reset()
+    setDraftNotice('Saved browser draft cleared.')
+  }, [])
 
   async function runAnalysis() {
     if (activeRun.current) return false
@@ -70,19 +125,21 @@ export function useAnalysis() {
     const thisRun = ++runId.current
     activeRun.current = true
     setError('')
-    setAnalysis(null)
     setIsAnalyzing(true)
     try {
       const result = await analyzeRequest(submittedText, domain)
       if (!activeRun.current || thisRun !== runId.current) return false
+      setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
       setAnalysis(result)
       setSourceRequest(submittedText)
       return true
     } catch (requestError) {
-      if (activeRun.current && thisRun === runId.current) setError(requestError.message || 'Analysis failed. Please retry.')
+      if (thisRun === runId.current) {
+        setError(requestError.message || 'Analysis failed. Please retry.')
+      }
       return false
     } finally {
-      if (activeRun.current && thisRun === runId.current) {
+      if (thisRun === runId.current) {
         activeRun.current = false
         setIsAnalyzing(false)
       }
@@ -92,5 +149,7 @@ export function useAnalysis() {
   return {
     request, setRequest: updateRequest, domain, setDomain: updateDomain,
     isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample, loadDemoPreview,
+    workspaceDraft, setWorkspaceDraft, hasSavedDraft, clearSavedDraft,
+    draftNotice, dismissDraftNotice: () => setDraftNotice(''),
   }
 }

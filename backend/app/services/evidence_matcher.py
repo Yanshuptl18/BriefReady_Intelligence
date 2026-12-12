@@ -1,6 +1,12 @@
 """Literal and safe-normalization quote matching; never treats paraphrases as quotes."""
 
+import re
+
 from app.schemas.evidence import EvidenceQuoteMatch
+from app.schemas.requirement import EvidenceMatchType, SourceSpan
+
+
+_MULTI_SPAN_SPLIT = re.compile(r"\s*(?:\|\||\.\.\.|…)\s*")
 
 
 def match_evidence_quote(original_text: str, quote: str | None) -> EvidenceQuoteMatch:
@@ -93,3 +99,54 @@ def _collapse_whitespace(text: str) -> tuple[str, list[int], list[int]]:
 
 def _ascii_lower(value: str) -> str:
     return "".join(chr(ord(char) + 32) if "A" <= char <= "Z" else char for char in value)
+
+
+def _match_to_span(original_text: str, match: EvidenceQuoteMatch) -> SourceSpan | None:
+    if not match.found or match.evidence_start is None or match.evidence_end is None:
+        return None
+    excerpt = original_text[match.evidence_start : match.evidence_end]
+    if not excerpt:
+        return None
+    return SourceSpan(
+        start=match.evidence_start,
+        end=match.evidence_end,
+        quote=excerpt,
+        match_type=EvidenceMatchType.EXACT if match.exact_match else EvidenceMatchType.NORMALIZED,
+    )
+
+
+def merge_source_spans(spans: list[SourceSpan]) -> list[SourceSpan]:
+    """Deduplicate identical spans and return ordered normalized source ranges."""
+    unique: list[SourceSpan] = []
+    seen: set[tuple[int, int]] = set()
+    for span in sorted(spans, key=lambda item: (item.start, item.end)):
+        if span.end <= span.start:
+            continue
+        key = (span.start, span.end)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(span)
+    return unique
+
+
+def match_evidence_spans(original_text: str, quotes: list[str] | str | None) -> list[SourceSpan]:
+    """Return ordered exact or normalized source spans for single or delimited multi-part quotes."""
+    if not original_text or not quotes:
+        return []
+    candidates = [quotes] if isinstance(quotes, str) else [item for item in quotes if item and item.strip()]
+    spans: list[SourceSpan] = []
+    for candidate in candidates:
+        single = _match_to_span(original_text, match_evidence_quote(original_text, candidate))
+        if single is not None:
+            spans.append(single)
+            continue
+        parts = [part.strip() for part in _MULTI_SPAN_SPLIT.split(candidate) if part and part.strip()]
+        if len(parts) < 2 or any(len(part) < 6 or len(part.split()) < 2 for part in parts):
+            continue
+        part_spans = [
+            span for part in parts if (span := _match_to_span(original_text, match_evidence_quote(original_text, part))) is not None
+        ]
+        if len(part_spans) == len(parts):
+            spans.extend(part_spans)
+    return merge_source_spans(spans)

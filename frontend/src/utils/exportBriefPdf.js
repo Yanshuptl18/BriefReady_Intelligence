@@ -42,40 +42,41 @@ export async function exportBriefPdf(brief, { domain = '', executionMode = '', r
     doc.setFont('helvetica', 'italic')
     doc.setFontSize(9)
     doc.setTextColor(72, 102, 86)
-    doc.text(pdfText(reviewLine), margin, y - 4, { maxWidth: contentWidth })
+    const reviewLines = doc.splitTextToSize(pdfText(reviewLine), contentWidth)
+    doc.text(reviewLines, margin, y - 4, { maxWidth: contentWidth })
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(10)
     doc.setTextColor(42, 58, 50)
-    y += 4
+    y += Math.max(5, reviewLines.length * 4.5)
   }
   for (const field of BRIEF_FIELDS) {
     const title = field.label.toUpperCase()
     const body = pdfText(String(brief?.[field.key] || 'To be confirmed.'))
-    const lines = body.split(/\r?\n/).flatMap((line) => doc.splitTextToSize(line || ' ', contentWidth - 10))
+    const lines = body.split(/\r?\n/).flatMap((line) => doc.splitTextToSize(line || ' ', contentWidth - 8))
     const drawSectionHeading = () => {
       doc.setFillColor(239, 245, 241)
       doc.roundedRect(margin, y, contentWidth, 8, 1.5, 1.5, 'F')
       doc.setTextColor(43, 105, 78)
       doc.setFont('helvetica', 'bold')
-      doc.setFontSize(8)
-      doc.text(title, margin + 4, y + 5.3)
-      y += 13
+      doc.setFontSize(8.5)
+      doc.text(title, margin + 4, y + 5.4)
+      y += 12.5
       doc.setTextColor(48, 62, 54)
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(10)
     }
-    if (y + 20 > footerY) newPage()
+    if (y + 24 > footerY) newPage()
     drawSectionHeading()
     for (const line of lines) {
-      if (y + 5 > footerY) {
+      if (y + 6 > footerY) {
         newPage()
         drawSectionHeading()
       }
       const isListItem = /^\s*[-*]\s/.test(line)
-      doc.text(line, margin + (isListItem ? 1 : 2), y, { maxWidth: contentWidth - 4 })
-      y += 5.1
+      doc.text(line, margin + (isListItem ? 2 : 3), y, { maxWidth: contentWidth - 6 })
+      y += 5.2
     }
-    y += 5
+    y += 4.5
   }
 
   const pages = doc.getNumberOfPages()

@@ -8,7 +8,11 @@ import EmptyState from './components/common/EmptyState.jsx'
 import { useAnalysis } from './hooks/useAnalysis.js'
 
 export default function App() {
-  const { request, setRequest, domain, setDomain, isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample, loadDemoPreview } = useAnalysis()
+  const {
+    request, setRequest, domain, setDomain, isAnalyzing, analysis, sourceRequest, error,
+    runAnalysis, reset, loadExample, loadDemoPreview,
+    workspaceDraft, setWorkspaceDraft, hasSavedDraft, clearSavedDraft, draftNotice, dismissDraftNotice,
+  } = useAnalysis()
   const [menuOpen, setMenuOpen] = useState(false)
   const [hasLocalBriefChanges, setHasLocalBriefChanges] = useState(false)
   const analysisRef = useRef(null)
@@ -38,13 +42,55 @@ export default function App() {
     window.requestAnimationFrame(focusRequest)
   }
 
+  function handleClearSavedDraft() {
+    if (
+      (hasLocalBriefChanges || analysis || Object.keys(workspaceDraft.requirementReviews || {}).length)
+      && !window.confirm('Clear your saved browser draft, requirement reviews, and brief edits?')
+    ) {
+      return
+    }
+    setHasLocalBriefChanges(false)
+    clearSavedDraft()
+    window.requestAnimationFrame(focusRequest)
+  }
+
   return (
     <>
       <Navbar menuOpen={menuOpen} onMenuToggle={() => setMenuOpen((open) => !open)} onMenuClose={() => setMenuOpen(false)} onStart={focusRequest} executionMode={analysis?.execution_mode} />
       <main>
         <HeroSection onStart={focusRequest} />
-        <RequestInput request={request} onRequestChange={setRequest} domain={domain} onDomainChange={setDomain} isAnalyzing={isAnalyzing} error={error} onAnalyze={handleAnalyze} onClear={handleReset} onLoadExample={loadExample} onPreviewDemo={handlePreviewDemo} />
-        {analysis ? <AnalysisWorkspace key={analysis.analysis_id} ref={analysisRef} analysis={analysis} sourceRequest={sourceRequest} onStartNew={handleReset} onBriefDirtyChange={setHasLocalBriefChanges} /> : isAnalyzing ? (
+        <RequestInput
+          request={request}
+          onRequestChange={setRequest}
+          domain={domain}
+          onDomainChange={setDomain}
+          isAnalyzing={isAnalyzing}
+          error={error}
+          onAnalyze={handleAnalyze}
+          onClear={handleReset}
+          onLoadExample={loadExample}
+          onPreviewDemo={handlePreviewDemo}
+          hasSavedDraft={hasSavedDraft}
+          onClearSavedDraft={handleClearSavedDraft}
+          draftNotice={draftNotice}
+          onDismissDraftNotice={dismissDraftNotice}
+        />
+        {analysis ? (
+          <AnalysisWorkspace
+            key={analysis.analysis_id}
+            ref={analysisRef}
+            analysis={analysis}
+            sourceRequest={sourceRequest}
+            initialDraftState={workspaceDraft}
+            onDraftStateChange={setWorkspaceDraft}
+            onStartNew={handleReset}
+            onClearSavedDraft={handleClearSavedDraft}
+            onRetryAnalysis={handleAnalyze}
+            isRetrying={isAnalyzing}
+            retryError={error}
+            onBriefDirtyChange={setHasLocalBriefChanges}
+          />
+        ) : isAnalyzing ? (
           <section className="loading-section" aria-live="polite" role="status">
             <div className="loading-header">
               <span className="loading-spinner" aria-hidden="true" />

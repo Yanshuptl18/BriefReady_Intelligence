@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, useState } from 'react'
+import { forwardRef, useEffect, useMemo, useState } from 'react'
 import Badge from '../common/Badge.jsx'
 import Button from '../common/Button.jsx'
 import RequirementList from '../requirements/RequirementList.jsx'
@@ -18,25 +18,90 @@ const modeInfo = {
   demo: { label: 'Demonstration data', tone: 'demo', message: 'This is pre-authored demonstration data, not an analysis of the submitted request.' },
 }
 
-function renderSourceWithHighlight(sourceText, quote) {
-  if (!quote || !sourceText) return sourceText
-  const index = sourceText.indexOf(quote)
-  if (index === -1) return sourceText
-  return (
-    <>
-      {sourceText.slice(0, index)}
-      <mark className="source-highlight">{sourceText.slice(index, index + quote.length)}</mark>
-      {sourceText.slice(index + quote.length)}
-    </>
-  )
+function normalizeHighlightRanges(sourceText, target) {
+  if (!sourceText || !target) return []
+  const ranges = Array.isArray(target.spans)
+    ? target.spans
+        .filter((span) => Number.isInteger(span?.start) && Number.isInteger(span?.end) && span.start >= 0 && span.end > span.start && span.end <= sourceText.length)
+        .map((span) => ({ start: span.start, end: span.end }))
+    : []
+  if (!ranges.length && target.quote) {
+    const index = sourceText.indexOf(target.quote)
+    if (index >= 0) ranges.push({ start: index, end: index + target.quote.length })
+  }
+  ranges.sort((a, b) => a.start - b.start || a.end - b.end)
+  const merged = []
+  for (const range of ranges) {
+    const prev = merged[merged.length - 1]
+    if (prev && range.start <= prev.end) {
+      prev.end = Math.max(prev.end, range.end)
+    } else {
+      merged.push({ ...range })
+    }
+  }
+  return merged
 }
 
-const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({ analysis, sourceRequest, onStartNew, onBriefDirtyChange }, ref) {
-  const [completed, setCompleted] = useState(() => new Set())
-  const [requirementReviews, setRequirementReviews] = useState({})
-  const [highlightedQuote, setHighlightedQuote] = useState('')
-  const [manualBrief, setManualBrief] = useState(null)
-  const [hasManualBriefEdits, setHasManualBriefEdits] = useState(false)
+function renderSourceWithHighlight(sourceText, target) {
+  const ranges = normalizeHighlightRanges(sourceText, target)
+  if (!ranges.length) return sourceText
+  const parts = []
+  let cursor = 0
+  for (const range of ranges) {
+    if (range.start > cursor) {
+      parts.push(sourceText.slice(cursor, range.start))
+    }
+    parts.push(<mark className="source-highlight" key={`${range.start}-${range.end}`}>{sourceText.slice(range.start, range.end)}</mark>)
+    cursor = range.end
+  }
+  if (cursor < sourceText.length) {
+    parts.push(sourceText.slice(cursor))
+  }
+  return parts
+}
+
+function describeFallbackStage(analysis) {
+  const warning = analysis?.mode_warning || ''
+  if (/scope generation/i.test(warning)) {
+    return 'Fallback stage: Scope generation used deterministic templates while verified requirements were preserved.'
+  }
+  if (/semantic verif/i.test(warning)) {
+    return 'Fallback stage: Evidence verification used deterministic quote checks.'
+  }
+  if (analysis?.execution_mode === 'fallback') {
+    return 'Fallback stage: Extraction, evidence checks, and scope generation ran in deterministic local mode.'
+  }
+  return ''
+}
+
+const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
+  analysis,
+  sourceRequest,
+  initialDraftState = null,
+  onDraftStateChange,
+  onStartNew,
+  onClearSavedDraft,
+  onRetryAnalysis,
+  isRetrying = false,
+  retryError = '',
+  onBriefDirtyChange,
+}, ref) {
+  const [completed, setCompleted] = useState(() => new Set(initialDraftState?.completedIds || []))
+  const [requirementReviews, setRequirementReviews] = useState(() => initialDraftState?.requirementReviews || {})
+  const [highlightedTarget, setHighlightedTarget] = useState(null)
+  const [manualBrief, setManualBrief] = useState(() => initialDraftState?.manualBrief || null)
+  const [hasManualBriefEdits, setHasManualBriefEdits] = useState(() => (
+    Boolean(initialDraftState?.hasManualBriefEdits && initialDraftState?.manualBrief)
+  ))
+
+  useEffect(() => {
+    onDraftStateChange?.({
+      requirementReviews,
+      completedIds: Array.from(completed),
+      manualBrief,
+      hasManualBriefEdits,
+    })
+  }, [requirementReviews, completed, manualBrief, hasManualBriefEdits, onDraftStateChange])
 
   const reviewedBrief = useMemo(
     () => applyReviewsToBrief(
@@ -99,9 +164,32 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({ analysis, sour
         <div className="analysis-actions"><Badge tone={mode.tone}>{mode.label}</Badge><Button variant="quiet" onClick={onStartNew}>Start new analysis <span aria-hidden="true">↗</span></Button></div>
       </div>
       <div className={`execution-notice execution-${mode.tone}`} role="status">
-        <div><strong>{mode.message}</strong>{analysis.summary && <p>{analysis.summary}</p>}{modeWarning && <p className="mode-warning">{modeWarning}</p>}</div>
-        <span className="verification-mode">Verification: {analysis.verification_mode}</span>
+        <div>
+          <strong>{mode.message}</strong>
+          {analysis.summary && <p>{analysis.summary}</p>}
+          {modeWarning && <p className="mode-warning">{modeWarning}</p>}
+          {describeFallbackStage(analysis) && <p className="stage-fallback-note">{describeFallbackStage(analysis)}</p>}
+          <p className="local-storage-note">Your reviews, checklist ticks, and brief edits are saved locally in this browser only. No API keys are stored.{onClearSavedDraft ? ' Use Clear saved draft anytime for a fresh start.' : ''}</p>
+        </div>
+        <div className="execution-meta-actions">
+          <span className="verification-mode">Verification: {analysis.verification_mode}</span>
+          {!analysis.demo_mode && onRetryAnalysis && (analysis.execution_mode === 'fallback' || Boolean(modeWarning)) && (
+            <Button type="button" variant="quiet" onClick={onRetryAnalysis} disabled={isRetrying}>
+              {isRetrying ? 'Retrying…' : 'Retry AI analysis'}
+            </Button>
+          )}
+        </div>
       </div>
+      {retryError && (
+        <div className="validation-message validation-with-retry" role="alert">
+          <span>Retry failed while preserving your existing results: {retryError}</span>
+          {onRetryAnalysis && (
+            <button type="button" className="retry-inline-btn" onClick={onRetryAnalysis} disabled={isRetrying}>
+              Retry analysis
+            </button>
+          )}
+        </div>
+      )}
       <div className="overview-grid" aria-label="Requirement overview">
         <OverviewCard label="Requirements reviewed" value={analysis.requirements.length} note={domainNames[analysis.domain] || analysis.domain} tone="neutral" />
         <OverviewCard label="Confirmed" value={confirmedCount} note="Supported scope" tone="confirmed" />
@@ -111,16 +199,16 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({ analysis, sour
       <div className="review-split">
         <div className="source-card">
           <div className="source-heading"><div><span className="step-chip source-chip">SOURCE</span><h3>Original client request</h3></div><span className="source-lock">Read-only source</span></div>
-          <blockquote>{renderSourceWithHighlight(sourceRequest, highlightedQuote)}</blockquote>
-          {highlightedQuote && <button type="button" className="reset-brief-link source-clear-btn" onClick={() => setHighlightedQuote('')}>Clear source highlight</button>}
+          <blockquote>{renderSourceWithHighlight(sourceRequest, highlightedTarget)}</blockquote>
+          {highlightedTarget && <button type="button" className="reset-brief-link source-clear-btn" onClick={() => setHighlightedTarget(null)}>Clear source highlight</button>}
         </div>
         <RequirementList
           requirements={analysis.requirements}
           reviews={requirementReviews}
           onReviewChange={handleReviewChange}
           onResetAllReviews={handleResetAllReviews}
-          highlightedQuote={highlightedQuote}
-          onHighlightQuote={setHighlightedQuote}
+          highlightedTarget={highlightedTarget}
+          onHighlightTarget={setHighlightedTarget}
         />
       </div>
       <div className="decision-grid">
@@ -133,12 +221,17 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({ analysis, sour
         domain={domainNames[analysis.domain] || analysis.domain}
         executionMode={analysis.execution_mode}
         requirements={analysis.requirements}
+        clarificationQuestions={analysis.clarification_questions}
+        deliverables={analysis.deliverables}
+        completedIds={Array.from(completed)}
+        requirementReviews={requirementReviews}
         requirementTitles={requirementTitles}
         reviewSummary={reviewSummary}
         hasManualBriefEdits={hasManualBriefEdits}
         onSyncReviewsToBrief={applyReviewsIntoManualBrief}
         onSaveBrief={saveBrief}
         onStartNew={onStartNew}
+        onClearSavedDraft={onClearSavedDraft}
         onDirtyChange={onBriefDirtyChange}
       />
     </section>

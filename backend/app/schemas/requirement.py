@@ -54,6 +54,13 @@ class EvidenceMatchType(str, Enum):
     NONE = "none"
 
 
+class SourceSpan(APIModel):
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    quote: str = Field(min_length=1, max_length=20_000)
+    match_type: EvidenceMatchType = EvidenceMatchType.EXACT
+
+
 class Requirement(APIModel):
     id: str = Field(description="Stable identifier for this requirement in the response.")
     title: str
@@ -64,6 +71,10 @@ class Requirement(APIModel):
     evidence_quote: str | None = Field(
         default=None,
         description="Exact source phrase when available; null when no quote is available.",
+    )
+    evidence_spans: list[SourceSpan] = Field(
+        default_factory=list,
+        description="Normalized character-offset spans for verified source evidence.",
     )
     evidence_match_type: EvidenceMatchType = EvidenceMatchType.NONE
     verification_outcome: VerificationOutcome

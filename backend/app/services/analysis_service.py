@@ -179,8 +179,13 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                     request, extracted, analysis_id, ExecutionMode.AI, None
                 )
                 _guard_unresolved_budget(response.requirements, request.original_text)
-                response.requirements = reconcile_conflicts(
-                    response.requirements, detect_contradictions(request.original_text)
+                from app.services.requirement_conflict_service import reconcile_requirement_conflicts
+
+                response.requirements = reconcile_requirement_conflicts(
+                    reconcile_conflicts(
+                        response.requirements, detect_contradictions(request.original_text)
+                    ),
+                    request.original_text,
                 )
                 verification = verify_requirements(
                     original_text=request.original_text,
@@ -191,12 +196,17 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                 )
                 response.requirements = verification.requirements
                 response.verification_mode = verification.mode
-                scope = generate_scope_outputs(
-                    original_text=request.original_text,
-                    requirements=response.requirements,
-                    generator=generator,
-                    max_output_tokens=settings.llm_max_output_tokens,
-                    allow_ai=verification.failure_category is None,
+                from app.services.domain_scope_service import refine_scope_outputs
+
+                scope = refine_scope_outputs(
+                    response.requirements,
+                    generate_scope_outputs(
+                        original_text=request.original_text,
+                        requirements=response.requirements,
+                        generator=generator,
+                        max_output_tokens=settings.llm_max_output_tokens,
+                        allow_ai=verification.failure_category is None,
+                    ),
                 )
                 response.clarification_questions = scope.questions
                 response.deliverables = scope.deliverables
@@ -250,8 +260,13 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                 request, extracted, analysis_id, ExecutionMode.FALLBACK, warning
             )
             _guard_unresolved_budget(response.requirements, request.original_text)
-            response.requirements = reconcile_conflicts(
-                response.requirements, detect_contradictions(request.original_text)
+            from app.services.requirement_conflict_service import reconcile_requirement_conflicts
+
+            response.requirements = reconcile_requirement_conflicts(
+                reconcile_conflicts(
+                    response.requirements, detect_contradictions(request.original_text)
+                ),
+                request.original_text,
             )
             verification = verify_requirements(
                 original_text=request.original_text,
@@ -260,9 +275,14 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
             )
             response.requirements = verification.requirements
             response.verification_mode = verification.mode
-            scope = generate_scope_outputs(
-                original_text=request.original_text,
-                requirements=response.requirements,
+            from app.services.domain_scope_service import refine_scope_outputs
+
+            scope = refine_scope_outputs(
+                response.requirements,
+                generate_scope_outputs(
+                    original_text=request.original_text,
+                    requirements=response.requirements,
+                ),
             )
             response.clarification_questions = scope.questions
             response.deliverables = scope.deliverables
@@ -632,17 +652,26 @@ def _is_relevant_missing_specification(item: str, original_text: str, domain: Do
     source_anchors = {
         "payment": r"\b(payment|payments|checkout|billing|gateway)\b",
         "provider": r"\b(payment|payments|checkout|billing|gateway)\b",
-        "auth": r"\b(auth|authentication|login|log in|sign in|sign-in)\b",
+        "auth": r"\b(auth|authentication|login|log in|sign in|sign-in|account|register)\b",
         "role": r"\b(user|customer|admin|administrator|staff|seller|buyer)\b",
         "database": r"\b(database|store data|save data|records|persist|storage)\b",
         "platform": r"\b(app|application|mobile|android|ios)\b",
-        "notification": r"\b(notification|alert|reminder)\b",
+        "notification": r"\b(notification|notifications|alert|alerts|reminder|reminders|push)\b",
         "offline": r"\boffline\b",
+        "sync": r"\b(offline|sync|backend|server)\b",
+        "permission": r"\b(camera|gps|location|microphone|biometric|bluetooth|contacts|sensor|permission)\b",
+        "backend": r"\b(backend|server|sync|cloud|api)\b",
+        "third-party": r"\b(third[- ]party|external\s+api|crm|erp|webhook|sms|email)\b",
+        "integration": r"\b(integrat\w*|third[- ]party|api|crm|erp|webhook|payment)\b",
         "gps": r"\b(gps|location)\b",
         "data source": r"\b(data|dataset|model|analytics|ai|machine learning)\b",
+        "ownership": r"\b(data|dataset|database|csv|records|analytics|ai|machine learning)\b",
+        "prediction": r"\b(predict\w*|classif\w*|forecast\w*|detect\w*|recommend\w*|model|ai|machine learning)\b",
         "evaluation": r"\b(data|dataset|model|analytics|ai|machine learning|metric)\b",
         "metric": r"\b(data|dataset|model|analytics|ai|machine learning|metric)\b",
-        "deployment": r"\b(deploy|deployment|host|hosting|production)\b",
+        "monitoring": r"\b(deploy\w*|production|retrain\w*|monitor\w*|drift|inference)\b",
+        "privacy": r"\b(patient|medical|health|financial|personal|pii|gdpr|hipaa|children|(?:customer|user)\s+(?:data|records|profiles))\b",
+        "deployment": r"\b(deploy|deployment|host|hosting|production|retrain\w*|inference)\b",
     }
     anchors = [pattern for term, pattern in source_anchors.items() if term in label]
     if anchors:
