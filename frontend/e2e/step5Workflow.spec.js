@@ -81,7 +81,16 @@ test('verifies select accessibility, scoped brief sync, and demo preview draft i
   // Opening Preview over an existing real draft preserves localStorage and restores via Back to saved draft
   await page.getByRole('button', { name: /Preview demo/ }).click()
   await expect(page.getByRole('heading', { name: 'Online clothing storefront' })).toBeVisible()
+  await page.getByRole('button', { name: /Edit brief/ }).click()
+  await page.getByLabel('Timeline').fill('Demo temporary edit')
+  await page.getByRole('button', { name: /Save changes/ }).click()
+
   await page.getByRole('button', { name: 'Back to saved draft' }).click()
+  await expect(page.locator('.brief-panel')).toContainText('Launch July 1, 2027')
+  await expect(page.locator('.brief-panel')).not.toContainText('Demo temporary edit')
+
+  // Reloading after Preview confirms the real draft and manual edit stay intact
+  await page.reload()
   await expect(page.locator('.brief-panel')).toContainText('Launch July 1, 2027')
 
   // Zero critical/serious Axe violations across interactive workspace

@@ -10,7 +10,7 @@ import { useAnalysis } from './hooks/useAnalysis.js'
 export default function App() {
   const {
     request, setRequest, domain, setDomain, isAnalyzing, analysis, sourceRequest, error,
-    runAnalysis, reset, loadExample, loadDemoPreview, exitDemoPreview, hasSnapshotBehindPreview,
+    runAnalysis, reset, loadExample, loadDemoPreview, exitDemoPreview, hasSnapshotBehindPreview, isPreviewSession,
     workspaceDraft, setWorkspaceDraft, hasSavedDraft, clearSavedDraft, draftNotice, dismissDraftNotice,
   } = useAnalysis()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -49,7 +49,7 @@ export default function App() {
 
   function handleClearSavedDraft() {
     if (
-      (hasLocalBriefChanges || hasSavedDraft || (analysis && !analysis.demo_mode) || Object.keys(workspaceDraft.requirementReviews || {}).length)
+      (hasLocalBriefChanges || hasSavedDraft || (analysis && !isPreviewSession) || Object.keys(workspaceDraft.requirementReviews || {}).length)
       && !window.confirm('Clear your saved browser draft, requirement reviews, and brief edits?')
     ) {
       return
@@ -82,14 +82,15 @@ export default function App() {
         />
         {analysis ? (
           <AnalysisWorkspace
-            key={analysis.analysis_id}
+            key={`${analysis.analysis_id}-${isPreviewSession ? 'preview' : 'real'}`}
             ref={analysisRef}
             analysis={analysis}
             sourceRequest={sourceRequest}
             initialDraftState={workspaceDraft}
             onDraftStateChange={setWorkspaceDraft}
             onStartNew={handleReset}
-            onExitPreview={analysis.demo_mode ? handleExitPreview : undefined}
+            isPreviewSession={isPreviewSession}
+            onExitPreview={isPreviewSession ? handleExitPreview : undefined}
             hasRealDraftBehindPreview={hasSnapshotBehindPreview}
             onClearSavedDraft={handleClearSavedDraft}
             onRetryAnalysis={handleAnalyze}

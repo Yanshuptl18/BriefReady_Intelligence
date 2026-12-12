@@ -40,12 +40,12 @@ def reconcile_requirement_conflicts(requirements: list[Requirement], original_te
         for item in requirements
     ]
 
-    # Link pre-existing contradicted requirements in the same category so multi-span highlighting shows both clauses.
-    by_category: dict[RequirementCategory | None, list[int]] = {}
+    # Link pre-existing contradicted requirements from the same conflict pair so multi-span highlighting shows both clauses.
+    by_conflict_group: dict[tuple[RequirementCategory | None, str], list[int]] = {}
     for index, item in enumerate(updated):
         if item.verification_outcome is VerificationOutcome.CONTRADICTED:
-            by_category.setdefault(item.category, []).append(index)
-    for indices in by_category.values():
+            by_conflict_group.setdefault((item.category, item.verification_explanation), []).append(index)
+    for indices in by_conflict_group.values():
         if len(indices) >= 2:
             combined_spans = merge_source_spans([span for idx in indices for span in updated[idx].evidence_spans])
             for idx in indices:

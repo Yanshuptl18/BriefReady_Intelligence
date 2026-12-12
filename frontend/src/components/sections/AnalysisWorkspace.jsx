@@ -81,6 +81,7 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
   initialDraftState = null,
   onDraftStateChange,
   onStartNew,
+  isPreviewSession = false,
   onExitPreview,
   hasRealDraftBehindPreview = false,
   onClearSavedDraft,
@@ -193,7 +194,7 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
         <div><p className="eyebrow">REVIEW WORKSPACE</p><h2 id="analysis-title">Your brief, before the build.</h2><p className="analysis-subtitle">Review each statement against the original request before treating it as project scope.</p></div>
         <div className="analysis-actions">
           <Badge tone={mode.tone}>{mode.label}</Badge>
-          {analysis.demo_mode && onExitPreview && (
+          {isPreviewSession && onExitPreview && (
             <Button variant="quiet" onClick={onExitPreview}>
               {hasRealDraftBehindPreview ? 'Back to saved draft' : 'Exit demo preview'}
             </Button>
@@ -208,14 +209,14 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
           {modeWarning && <p className="mode-warning">{modeWarning}</p>}
           {describeFallbackStage(analysis) && <p className="stage-fallback-note">{describeFallbackStage(analysis)}</p>}
           <p className="local-storage-note">
-            {analysis.demo_mode
+            {isPreviewSession
               ? 'Preview demo stays temporary in memory and does not overwrite your saved browser draft.'
               : `Your reviews, checklist ticks, and brief edits are saved locally in this browser only. No API keys are stored.${onClearSavedDraft ? ' Use Clear saved draft anytime for a fresh start.' : ''}`}
           </p>
         </div>
         <div className="execution-meta-actions">
           <span className="verification-mode">Verification: {analysis.verification_mode}</span>
-          {!analysis.demo_mode && onRetryAnalysis && (analysis.execution_mode === 'fallback' || Boolean(modeWarning)) && (
+          {!isPreviewSession && onRetryAnalysis && (analysis.execution_mode === 'fallback' || analysis.demo_mode || Boolean(modeWarning)) && (
             <Button type="button" variant="quiet" onClick={onRetryAnalysis} disabled={isRetrying}>
               {isRetrying ? 'Retrying…' : 'Retry AI analysis'}
             </Button>

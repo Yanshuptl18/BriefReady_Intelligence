@@ -281,6 +281,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .panel-description { margin: 9px 0 15px; color: #4f5e57; font-size: 12px; line-height: 1.6; }
 .question-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .question-item { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 13px 0; border-top: 1px solid #ecf0ee; }
+.question-content { min-width: 0; }
 .question-index { padding-top: 2px; color: #52615a; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .question-top { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 7px; }
 .question-content > p { margin: 0; color: #24332d; font-size: 13px; font-weight: 650; line-height: 1.55; overflow-wrap: anywhere; }

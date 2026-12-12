@@ -9,6 +9,7 @@ from app.schemas.requirement import (
     RequirementStatus,
     VerificationOutcome,
 )
+from app.services.pairwise_conflict_service import detect_role_permission_conflict
 
 _CONTRAST = re.compile(
     r"(?:\s+(?:but|however|whereas|while)\s+|,\s+and\s+|;\s+|"
@@ -102,6 +103,7 @@ def detect_contradictions(original_text: str) -> list[Requirement]:
                 needs_human_review=True,
             ))
     _add_deadline_conflict(segments, found)
+    _add_role_permission_conflicts(segments, found)
     return found
 
 
@@ -126,17 +128,53 @@ def reconcile_conflicts(requirements: list[Requirement], conflicts: list[Require
             if left_match and right_match:
                 remaining.remove(candidate)
             elif left_match or right_match:
+                explanation = (
+                    pair[0].verification_explanation
+                    if pair[0].id.startswith("conflict-role-permission-")
+                    else "This source statement conflicts with another direction in the request."
+                )
                 remaining[remaining.index(candidate)] = candidate.model_copy(update={
                     "category": pair[0].category,
                     "status": RequirementStatus.UNCLEAR,
                     "verification_outcome": VerificationOutcome.CONTRADICTED,
-                    "verification_explanation": "This source statement conflicts with another direction in the request.",
+                    "verification_explanation": explanation,
                     "needs_human_review": True,
                 })
         for conflict in pair:
             if not any(_quotes_overlap(item.evidence_quote or "", conflict.evidence_quote or "") for item in remaining):
                 additions.append(conflict)
     return [*remaining, *additions]
+
+
+def _add_role_permission_conflicts(segments: list[str], found: list[Requirement]) -> None:
+    seen_quotes = {_quote_key(item.evidence_quote or "") for item in found}
+    pair_num = 0
+    for left_idx, left in enumerate(segments):
+        if _quote_key(left) in seen_quotes:
+            continue
+        for right in segments[left_idx + 1 :]:
+            if _quote_key(right) in seen_quotes:
+                continue
+            conflict = detect_role_permission_conflict(left, right)
+            if conflict is None or conflict.category != "role_permission_conflict":
+                continue
+            pair_num += 1
+            seen_quotes.add(_quote_key(left))
+            seen_quotes.add(_quote_key(right))
+            for idx, quote in enumerate((left, right), 1):
+                found.append(Requirement(
+                    id=f"conflict-role-permission-{pair_num}-{idx}",
+                    title=f"Conflict: Role permissions ({'direction A' if idx == 1 else 'direction B'})",
+                    description=conflict.explanation,
+                    category=RequirementCategory.CONSTRAINT,
+                    status=RequirementStatus.UNCLEAR,
+                    evidence_quote=quote,
+                    evidence_match_type=EvidenceMatchType.EXACT,
+                    verification_outcome=VerificationOutcome.CONTRADICTED,
+                    verification_explanation=conflict.explanation,
+                    needs_human_review=True,
+                ))
+            break
 
 
 def _add_deadline_conflict(segments: list[str], found: list[Requirement]) -> None:

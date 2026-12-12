@@ -5,8 +5,8 @@
 BriefReady Intelligence turns informal client project messages into structured, evidence-linked project briefs before development begins. Rather than guessing missing details or smoothing over contradictions, it links extracted requirements to exact source spans, separates confirmed scope from unclear wording and missing decisions, generates prioritized clarification questions, tracks review decisions, and exports shareable briefs in PDF, Markdown, JSON, and plain text.
 
 - **Repository:** [github.com/Yanshuptl18/BriefReady_Intelligence](https://github.com/Yanshuptl18/BriefReady_Intelligence)
-- **Production Frontend (Vercel):** [brief-ready-intelligence.vercel.app](https://brief-ready-intelligence.vercel.app) *(currently running pushed commit `381deae`)*
-- **Production Backend API (Render):** [briefready-intelligence-api.onrender.com](https://briefready-intelligence-api.onrender.com) *(currently running pushed commit `381deae`)*
+- **Production Frontend (Vercel):** [brief-ready-intelligence.vercel.app](https://brief-ready-intelligence.vercel.app) *(live public frontend; local Steps 1–4 updates await manual push and redeployment)*
+- **Production Backend API (Render):** [briefready-intelligence-api.onrender.com](https://briefready-intelligence-api.onrender.com) *(live public backend; local Steps 1–4 updates await manual push and redeployment)*
 - **Backend Health Check:** [briefready-intelligence-api.onrender.com/api/v1/health](https://briefready-intelligence-api.onrender.com/api/v1/health)
 - **Interactive API Docs (Swagger):** [briefready-intelligence-api.onrender.com/docs](https://briefready-intelligence-api.onrender.com/docs)
 - **Prior Reports (Preserved):** [Round 1 Proposal PDF](BriefReady_Round1_Proposal_202311088.pdf) · [Round 2 Project Report PDF](BriefReady_Round2_Report_202311088.pdf)
@@ -47,20 +47,20 @@ BriefReady separates **what the client explicitly stated**, **whether the source
 ## 4. Key Features
 
 - **Three Domain Profiles:** Tailored extraction and completeness rules for **Web Development**, **Mobile Applications**, and **AI/Data Science**.
-- **Structured Requirement Extraction:** Extracts objectives, functional requirements, non-functional requirements (10 typed quality attributes), integrations, constraints, platforms, user roles, timelines, budgets, deliverables, dependencies/assumptions, unclear scope, and missing specifications.
+- **Structured Requirement Extraction:** Extracts objectives, functional requirements, non-functional requirements (10 typed quality attributes), integrations, constraints, platforms, user roles, timelines (using conservative date/timeframe patterns that ignore ordinary phrases like `"by users"`), budgets, deliverables, dependencies/assumptions, unclear scope, and missing specifications while enforcing schema bounds (`<= 40` requirements, `<= 10` timeline/budget items, `<= 20` per other category) before `ExtractionResult` construction.
 - **Two-Dimensional Status & Verification Labels:**
   - **Requirement statuses:** `Confirmed`, `Unclear`, `Missing`
   - **Verification outcomes:** `Supported`, `Partially supported`, `Contradicted`, `Insufficient evidence`
 - **`SourceSpan` Evidence Tracking & Multi-Span Highlighting:** Backend returns ordered character-offset spans (`start`, `end`, `quote`, `match_type`); clicking **Show in source** highlights one or multiple non-contiguous phrases directly inside the read-only client request panel.
 - **Clause, Condition & Negation Preservation:** Splits independent compound clauses while keeping restrictive conditions (`only if`, `unless`, `except`, `provided that`, `as long as`, `excluding`) and double-negation wording intact and flagged for review.
-- **Pairwise Requirement Conflict Detection:** Identifies within-sentence and cross-requirement conflicts (public access vs. member-only login, offline-only vs. continuous cloud sync, conflicting payment/platform/budget/deadline rules, inclusion vs. exclusion, paired vs. unpaired data assumptions, and privacy/monitoring tensions).
+- **Pairwise & Role-Based Contradiction Detection:** Identifies within-sentence and cross-requirement conflicts—including general access/offline-sync/payment/platform/budget/deadline rules, inclusion vs. exclusion, paired vs. unpaired data assumptions, privacy/monitoring tensions, and **role-action-resource permission conflicts** (e.g., `"Only administrators can export reports"` vs. `"Regular users must be able to export their own reports"`, and denied vs. granted same-role actions) while flagging scoped exceptions (`"all reports"` vs. `"assigned to them"`) and conditionals conservatively as reviewable `Partially supported` items rather than hard contradictions.
 - **Domain-Specific Missing Detail Checks:** Keeps confirmed features (`Confirmed`) while separately surfacing missing implementation details anchored to the request (e.g., payment provider, authentication method, hosting, mobile OS/notifications/offline sync/permissions, AI data source/target definition/evaluation metrics/monitoring/privacy).
-- **Clarification Questions & Deliverables Checklist:** Generates deduplicated, priority-ranked questions (`Blocking`, `Important`, `Minor`) stripped of internal IDs (`requirement-*`, `missing-*`, `conflict-*`) with rationales, expected answers, and requirement links, alongside an interactive deliverables progress checklist.
+- **Clarification Questions & Deliverables Checklist:** Generates complete-phrase, deduplicated, priority-ranked questions (`Blocking`, `Important`, `Minor`) without blind word truncation or leaked internal IDs (`requirement-*`, `missing-*`, `conflict-*`), keeps distinct conflicts separate while consolidating duplicate conflict/semantic questions, wraps long questions cleanly in the UI, and provides an interactive deliverables progress checklist.
 - **Interactive Requirement Review & Filters:** Supports **Accept**, **Needs clarification**, **Reject**, **Edit wording**, and **Reset review** per card with WCAG AA contrast styling, displays an **Active reviewed wording** vs. **Original extracted wording** comparison block when edited, and provides keyword search plus accessible `id`/`name`/`htmlFor`-labeled category and review-state `<select>` filters (tested up to 40 requirements).
 - **11-Section Editable Project Brief & Scoped Merge:** Compiles and synchronizes `Project overview`, `Objectives`, `Functional requirements`, `Non-functional requirements`, `User roles and responsibilities` (mapping confirmed roles accurately), `Technical considerations`, `Deliverables`, `Timeline`, `Budget`, `Assumptions`, and `Open questions`. Scoped sync (`mergeBriefFields`) prunes rejected requirement questions while preserving manual edits (`manualEditedFields`, such as `timeline` and `budget`).
-- **Retry & Fallback Transparency:** Clearly labels `AI analysis`, `Local fallback`, and `Demonstration data` modes, explains partial or full fallback stages (`partial_fallback`, batch-isolated `HYBRID` verification), offers inline **Retry analysis** / **Retry AI analysis**, blocks duplicate submissions while loading, and preserves existing results if a retry fails.
-- **Browser `localStorage` Draft Persistence & Preview Isolation:** Saves real working drafts locally in `briefready.workspaceDraft.v1`, recovers safely from corrupted storage, provides confirmation-guarded **Clear saved draft**, and keeps offline **Preview demo** isolated from `localStorage` so users can inspect demo data without overwriting drafts and return via **Back to saved draft**.
-- **Multi-Format Exports:** Client-side **PDF export** (multi-page A4 via `jsPDF` with review summary and Unicode fallback notice), **Markdown export** (`.md`), **JSON export** (`.json`), and **Copy brief** (Clipboard API with manual-copy textarea fallback).
+- **Retry, HTTP `503` & Fallback Transparency:** Clearly labels `AI analysis`, `Local fallback`, and `Demonstration data` modes, explains partial or full fallback stages (`partial_fallback`, batch-isolated `HYBRID` verification), returns explicit recoverable HTTP `503` (`analysis_unavailable`) if local fallback cannot complete rather than substituting unrelated Demo content, offers inline **Retry analysis** / **Retry AI analysis**, blocks duplicate submissions while loading, and preserves existing results if a retry fails.
+- **Browser `localStorage` Draft Persistence & Preview Isolation:** Persists real working drafts locally in browser `localStorage` (`briefready.workspaceDraft.v1`, `DRAFT_SCHEMA_VERSION = 1`—including AI, fallback, and partial-fallback results, requirement edits/reviews, completed checklist IDs, and manual brief edits), recovers safely from corrupted/incompatible JSON and storage errors, provides confirmation-guarded **Clear saved draft**, and isolates explicit **Preview demo** (`isPreviewSession`) in memory so existing saved drafts are never overwritten and can be restored via **Back to saved draft**.
+- **Multi-Format Exports:** Client-side **PDF export** (multi-page A4 via `jsPDF` using standard built-in Helvetica fonts with review summary and Unicode omission notice), **Markdown export** (`.md`), **JSON export** (`.json`), and **Copy brief** (Clipboard API with manual-copy textarea fallback).
 
 ---
 
@@ -89,7 +89,7 @@ Reliability safeguards include:
 - Exact and normalized `SourceSpan` offset tracking (`match_evidence_spans`) with zero paraphrase matching.
 - Condition and negation guards (`_dropped_condition_or_negation`, `_DOUBLE_NEGATION`) that downgrade extracted requirements when conditions (`only if`, `unless`, `except`, `provided that`, `if possible`), exclusions, or negations are omitted or layered.
 - `_unsupported_specificity` checks blocking semantic verifiers from promoting unmentioned numbers, technologies, or vendors onto a broad quote.
-- `reconcile_requirement_conflicts` combining regex-axis contradictions with pairwise checks (`pairwise_conflict_service.py`, access/offline-sync conflicts, and explicit inclusion vs. exclusion).
+- `reconcile_requirement_conflicts` combining regex-axis contradictions, intra-sentence contrast clauses, and pairwise checks (`pairwise_conflict_service.py`: access/offline-sync/platform/payment/budget/deadline conflicts, explicit inclusion vs. exclusion, and role-action-resource permission conflict vs. scoped-exception detection).
 
 ---
 
@@ -264,7 +264,7 @@ Variables supported by [config.py](backend/app/core/config.py), [.env.example](.
 - `original_text`: 1 to 20,000 characters, must contain non-whitespace text; extra fields are rejected (`extra="forbid"`).
 - `domain`: `web_development`, `mobile_applications`, or `ai_data_science`.
 - `AnalysisResponse`: returns `success`, `analysis_id`, `domain`, `demo_mode`, `execution_mode` (`ai` | `fallback` | `demo`), `mode_warning`, `verification_mode` (`semantic` | `deterministic` | `hybrid` | `demo`), `requirements` (each with `status`, `verification_outcome`, `evidence_quote`, `evidence_spans` containing `SourceSpan` offsets, `evidence_match_type`, `needs_human_review`), `clarification_questions`, `deliverables`, `project_brief` (11 sections), and `summary`.
-- Validation errors and unexpected exceptions are sanitized (`422`, `429` with `Retry-After`, `500`) without echoing private client input or credentials.
+- Validation errors, rate limits, fallback errors, and unexpected exceptions are sanitized (`422`, `429` with `Retry-After`, `500`, and `503` `analysis_unavailable` when local fallback cannot complete) without echoing private client input, exposing credentials, or substituting unrelated Demo data.
 
 ---
 
@@ -276,13 +276,13 @@ All automated suites below were executed locally against fallback mode and mocke
 
 | Check | Command | Latest Local Result |
 |---|---|---|
-| **Backend tests** | `.\backend\.venv\Scripts\python.exe -m pytest backend/tests/ -q` | **267 passed**, 0 failed *(2 pre-existing FastAPI/Starlette deprecation warnings)* |
-| **Frontend unit/component tests** | `npm test` (inside `frontend/`) | **39 passed** across `7` test files |
-| **Production bundle build** | `npm run build` (inside `frontend/`) | **Passed** (Vite transformed 239 modules cleanly) |
-| **End-to-end, responsive & Axe** | `npm run test:e2e` (inside `frontend/`, local FastAPI + Vite) | **27 passed** (0 failed; covers 5 viewports `1440px`, `1280px`, `768px`, `390px`, `360px`, multi-page PDF, `.md`/`.json` exports, `localStorage` persistence & Preview isolation, select accessibility, scoped brief merge, 40-requirement filtering, and **0 critical/serious Axe violations**) |
+| **Backend tests** | `.\backend\.venv\Scripts\python.exe -m pytest backend/tests/ -q` | **302 passed**, 0 failed *(2 pre-existing OpenTelemetry/Starlette deprecation warnings)* |
+| **Frontend unit/component tests** | `npm test` (inside `frontend/`) | **46 passed** across `9` test files (`22.02s`) |
+| **Production bundle build** | `npm run build` (inside `frontend/`) | **Passed** (`239` modules transformed cleanly in `513ms`) |
+| **End-to-end, responsive & Axe** | `npm run test:e2e` (inside `frontend/`, local FastAPI + Vite) | **27 passed** (`46.2s`, `0` failed; covers 5 viewports `1440px`, `1280px`, `768px`, `390px`, `360px`, multi-page PDF, `.md`/`.json` exports, `localStorage` persistence & Preview isolation, select accessibility, scoped brief merge, 40-requirement filtering, performance budgets, CORS allowlist, and **0 critical/serious Axe violations**) |
 | **Whitespace & diff hygiene** | `git diff --check` | **Passed** (exit code `0`) |
 
-> **Important distinction:** These 333 local test passes verify code behavior, contracts, deterministic rules, and mocked failure recovery locally. They do **not** validate live Gemini semantic accuracy after local Round 3 edits (`Steps 2–5`) or live production traffic by themselves.
+> **Important distinction:** These **375** local test passes (`302` backend + `46` Vitest + `27` Playwright/Axe) verify code behavior, API contracts, deterministic rules, UI state persistence, and mocked failure recovery locally. They do **not** validate live Gemini semantic accuracy after local Round 3 edits (`Steps 1–4`) or live production traffic by themselves.
 >
 > **Windows local E2E proxy note:** If `HTTP_PROXY` is set in PowerShell, set `$env:NO_PROXY='127.0.0.1,localhost'; $env:no_proxy='127.0.0.1,localhost'` before running `npm run test:e2e`.
 
@@ -296,11 +296,13 @@ An offline deterministic benchmark script (`benchmark/scripts/run_phase2_evaluat
 
 **Benchmark caveat:** These figures measure existing deterministic fallback heuristics on formal/LLM-generated academic datasets rather than natural client messages, and **do not constitute evidence of improved model accuracy** from Round 3 structural and workflow enhancements.
 
-### Live Production Baseline vs. Local Source Status
+### Live Production Status vs. GitHub & Local Source Status
 
-Live browser QA on `https://brief-ready-intelligence.vercel.app` and `https://briefready-intelligence-api.onrender.com` previously observed commit `381deae` returning `GET /api/v1/health` (`200`), `GET /api/health` (`200`), `/openapi.json` exposing `SourceSpan` / `evidence_spans`, `0` JS console errors, clean desktop/mobile rendering, and interactive **Preview demo** execution (without triggering quota-consuming live `/api/v1/analyze` requests).
+- **Live production HTTP checks (non-mutating):** `https://brief-ready-intelligence.vercel.app` (`200`), `https://briefready-intelligence-api.onrender.com/api/v1/health` (`200`, `{"status":"healthy","application":"BriefReady Intelligence","version":"0.1.0"}`), `/api/health` (`200`), `/docs` (`200`), and `OPTIONS /api/v1/analyze` CORS preflight for `https://brief-ready-intelligence.vercel.app` (`200`, explicit exact-origin header) are reachable and healthy. The public `/api/v1/health` endpoint does not expose a Git commit SHA, and no live Gemini `/api/v1/analyze` calls were executed during this audit.
+- **GitHub `origin/main`:** Points to `9f56914` (`Remove final report PDF from repository`).
+- **Local repository:** `HEAD` is at `eb78573` (`Fix deterministic extraction fallback reliability` — Round 3 Step 1), plus verified uncommitted local changes covering Round 3 Steps 2–4 (draft persistence & Preview isolation, question quality & deduplication, and role-based permission/action contradiction detection).
 
-> **Deployment status note:** Subsequent local Round 3 improvements (semantic scope grounding + partial fallback, unified idempotent scope reconciliation, chunked `>12` batch verification + `supporting_quotes`, scoped manual-brief merge + rejected-question pruning, `<select>` `id`/`name` fixes, Preview/draft `localStorage` isolation, WCAG contrast adjustment, and this documentation) are verified locally and await manual commit, push, and Render/Vercel redeployment. They are **not** claimed as already live in production.
+> **Deployment status note:** Local Round 3 Steps 1–4 improvements (`eb78573` plus uncommitted local changes) are verified locally and **await manual commit, push, and Render/Vercel redeployment**. They are **not** claimed as already live in production.
 
 ---
 
@@ -316,13 +318,14 @@ The project uses split free-tier hosting:
 
 ## 16. Known Limitations
 
-- **Pending Deployment & Live Gemini Re-Evaluation:** Local Round 3 changes (`Steps 2–6`) have not yet been pushed to Vercel/Render, and live Gemini accuracy has not been re-tested after those edits (local suites use mocked providers or deterministic fallback).
+- **Pending Deployment & Live Gemini Re-Evaluation:** Local Round 3 changes (`eb78573` and Steps 2–4 working-tree edits) have not yet been pushed to GitHub (`origin/main` is at `9f56914`) or redeployed to Vercel/Render, and live Gemini accuracy has not been re-tested after those edits (local suites use mocked providers or deterministic fallback).
 - **Render Free-Tier Cold Starts & Ephemeral Disk:** Idle Render services sleep after 15 minutes, introducing cold-start latency on the first request; `rate_limits.sqlite3` is local to each container instance and resets across restarts or scaling.
 - **Browser-Local Persistence Only:** Drafts (`briefready.workspaceDraft.v1`) live only in browser `localStorage`; there is no cloud database, cross-device sync, user authentication, or shared workspace history.
 - **Gemini Quota & Token Boundaries:** AI mode depends on external Gemini free-tier quotas and model availability, with input capped at `LLM_MAX_INPUT_CHARS = 12,000` (and semantic verification chunks capped at `12` items / `36,000` prompt characters per batch; larger batches fall back cleanly to deterministic checks).
 - **Fallback Semantic & Substring Limits:** Deterministic fallback is rule-based, misses implied context compared to an LLM, matches only the first occurrence via `str.find()` when identical phrases repeat, and yields `0.152` NFR positive recall / `0.000` conflict-pair recall on existing held-out benchmarks.
 - **PDF Font & Accessibility Constraints:** `jsPDF` uses standard built-in Helvetica fonts and does not generate tagged PDFs for screen readers; non-Latin characters and emoji are replaced with `[Unicode text omitted from PDF; copy from the editable brief]` (use Copy brief, Markdown, or JSON exports when full Unicode is needed).
 - **Read-Only Clarification Panel & Free-Form Brief Protection:** Reviewers cannot record client replies inside `ClarificationQuestions` to auto-resolve `"To be confirmed."` fields, and `manualEditedFields` intentionally preserves user prose inside manually edited brief fields (`timeline`, `budget`, etc.) rather than rewriting custom text automatically.
+- **Heuristic Conflict Coverage Boundaries:** Deterministic role-action conflict detection targets common role/action/resource phrasing and scoped modifiers (`only if`, `unless`, `all` vs. `assigned to them`), so indirect or multi-sentence pronoun-based permission conflicts still require LLM or human review.
 - **Benchmark Dataset Scope:** Held-out academic datasets (PROMISE+ formal requirements and UStAI synthetic user stories) do not replicate informal multi-turn client chats, and no multi-annotator human evaluation study has been conducted.
 
 ---
@@ -364,7 +367,7 @@ BriefReady_Intelligence/
 │   │                                     # domain_scope_service, project_brief_service,
 │   │                                     # scope_generation_service, scope_grounding_service,
 │   │                                     # scope_output_service, rate_limit_service, etc.
-│   └── tests/                            # pytest suites (API, verification, scope, Stage 1-4 & Step 2-4 regressions)
+│   └── tests/                            # pytest suites (API, verification, scope, Stage 1-4 & Steps 1, 3, 4 regressions)
 └── frontend/
     ├── .env.example                      # Frontend VITE_API_BASE_URL placeholder
     ├── package.json
@@ -376,11 +379,12 @@ BriefReady_Intelligence/
         ├── data/demoData.js              # Offline static demonstration dataset
         ├── services/                     # api.js, analysisService.js (response contract validation)
         ├── utils/                        # draftStorage.js, requirementReview.js (mergeBriefFields),
-        │                                 # formatBrief.js, exportBriefPdf.js, step5WorkflowConsistency.test.jsx
+        │                                 # formatBrief.js, exportBriefPdf.js, draftPersistence.test.jsx,
+        │                                 # stage3Features.test.jsx, step5WorkflowConsistency.test.jsx
         └── components/
             ├── brief/ProjectBrief.jsx    # 11-section brief viewer/editor + Copy/MD/JSON/PDF actions
             ├── checklist/DeliverablesChecklist.jsx
-            ├── questions/ClarificationQuestions.jsx
+            ├── questions/ClarificationQuestions.jsx  # ClarificationQuestions + wrapping test
             ├── requirements/             # RequirementFilters, RequirementList, RequirementCard
             └── sections/                 # HeroSection, RequestInput, AnalysisWorkspace
 ```

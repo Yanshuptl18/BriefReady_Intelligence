@@ -45,10 +45,9 @@ export function useAnalysis() {
   const runId = useRef(0)
   const preDemoSnapshot = useRef(null)
   const [hasSnapshotBehindPreview, setHasSnapshotBehindPreview] = useState(false)
+  const [isPreviewSession, setIsPreviewSession] = useState(false)
 
-  const isPreviewDemo = Boolean(analysis?.demo_mode)
-
-  const hasSavedDraft = isPreviewDemo
+  const hasSavedDraft = isPreviewSession
     ? hasSnapshotBehindPreview
     : Boolean(
         request.trim()
@@ -59,16 +58,19 @@ export function useAnalysis() {
       )
 
   useEffect(() => {
-    // Never overwrite real localStorage drafts with static demonstration preview data.
-    if (analysis?.demo_mode) return
-    saveDraft({
+    // Only explicit Preview Demo sessions are excluded from localStorage persistence.
+    if (isPreviewSession) return
+    const saved = saveDraft({
       request,
       domain,
       analysis,
       sourceRequest,
       ...workspaceDraft,
     })
-  }, [request, domain, analysis, sourceRequest, workspaceDraft])
+    if (!saved) {
+      setDraftNotice('Browser storage is full or unavailable; your current draft remains active in this session.')
+    }
+  }, [isPreviewSession, request, domain, analysis, sourceRequest, workspaceDraft])
 
   function updateRequest(value) {
     setRequest(value)
@@ -81,9 +83,10 @@ export function useAnalysis() {
   }
 
   function loadExample() {
-    if (analysis?.demo_mode) {
+    if (isPreviewSession) {
       preDemoSnapshot.current = null
       setHasSnapshotBehindPreview(false)
+      setIsPreviewSession(false)
       setAnalysis(null)
       setSourceRequest('')
       setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
@@ -96,7 +99,7 @@ export function useAnalysis() {
   function loadDemoPreview() {
     runId.current += 1
     activeRun.current = false
-    if (!analysis?.demo_mode) {
+    if (!isPreviewSession) {
       const hadRealWork = Boolean(
         request.trim()
         || analysis
@@ -113,6 +116,7 @@ export function useAnalysis() {
       }
       setHasSnapshotBehindPreview(hadRealWork)
     }
+    setIsPreviewSession(true)
     setRequest(SAMPLE_REQUEST)
     setDomain(INITIAL_DOMAIN)
     setIsAnalyzing(false)
@@ -129,6 +133,7 @@ export function useAnalysis() {
     const snapshot = preDemoSnapshot.current || loadDraft().draft
     preDemoSnapshot.current = null
     setHasSnapshotBehindPreview(false)
+    setIsPreviewSession(false)
     setIsAnalyzing(false)
     setError('')
     if (snapshot) {
@@ -160,6 +165,7 @@ export function useAnalysis() {
     activeRun.current = false
     preDemoSnapshot.current = null
     setHasSnapshotBehindPreview(false)
+    setIsPreviewSession(false)
     clearDraft()
     setRequest('')
     setDomain(INITIAL_DOMAIN)
@@ -199,6 +205,7 @@ export function useAnalysis() {
       if (!activeRun.current || thisRun !== runId.current) return false
       preDemoSnapshot.current = null
       setHasSnapshotBehindPreview(false)
+      setIsPreviewSession(false)
       setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
       setAnalysis(result)
       setSourceRequest(submittedText)
@@ -219,7 +226,7 @@ export function useAnalysis() {
   return {
     request, setRequest: updateRequest, domain, setDomain: updateDomain,
     isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample,
-    loadDemoPreview, exitDemoPreview, hasSnapshotBehindPreview,
+    loadDemoPreview, exitDemoPreview, hasSnapshotBehindPreview, isPreviewSession,
     workspaceDraft, setWorkspaceDraft, hasSavedDraft, clearSavedDraft,
     draftNotice, dismissDraftNotice: () => setDraftNotice(''),
   }

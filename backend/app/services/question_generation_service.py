@@ -9,6 +9,37 @@ from app.schemas.requirement import (
     RequirementStatus,
     VerificationOutcome,
 )
+from app.services.text_utils import truncate_at_word_boundary
+
+_DANGLING_TOPIC_TAIL = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "to", "of", "in", "on", "at", "for", "by", "with", "from", "if",
+    "only", "unless", "except", "and", "or", "but", "as", "can", "could",
+    "may", "might", "must", "shall", "should", "will", "would", "that",
+    "which", "when", "where", "who", "handle", "their", "your", "our",
+    "its", "this", "these", "those", "not",
+}
+_ACCESS_AUTH_MARKERS = (
+    "website access",
+    "publicly accessible",
+    "public access",
+    "open to everyone",
+    "without authentication",
+    "without login",
+    "without logging in",
+    "no login",
+    "no authentication",
+    "members only",
+    "approved members",
+    "approved users",
+    "authentication",
+    "sign in",
+    "sign-in",
+    "log in",
+    "login",
+    "public",
+    "member",
+)
 
 
 def generate_questions(
@@ -59,12 +90,20 @@ def _question_for(requirement: Requirement) -> tuple[str, str]:
     category = requirement.category
     text = f"{requirement.title} {requirement.description}".casefold()
     if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
+        if "role permission conflict" in f"{requirement.description} {requirement.verification_explanation}".casefold():
+            match = re.search(r"role permission conflict on '([^']+)'", f"{requirement.description} {requirement.verification_explanation}", re.I)
+            action_target = match.group(1) if match else topic
+            return (
+                f"Which user roles should be permitted or restricted for '{action_target}'?",
+                f"Confirmed role permissions and any allowed exceptions for {action_target}.",
+            )
         if "deadline" in text or category is RequirementCategory.TIMELINE:
             return "Which project completion date should the team plan against?", "The agreed project deadline."
-        if "website access" in text or "public" in text or "member" in text:
-            return "Should the website be publicly accessible to everyone, or restricted to approved members only?", "The intended access policy."
-        if "authentication" in text or "sign in" in text or "login" in text:
-            return "Should users have to sign in, or should they be able to use the application without authentication?", "The intended authentication policy."
+        if _mentions_access_or_auth_conflict(text):
+            return (
+                "Should this resource be publicly accessible without login, or restricted to authenticated and approved users?",
+                "The intended access and authentication policy.",
+            )
         if "platform" in text or "mobile-only" in text or "desktop-only" in text:
             if "android-only" in text or "ios-only" in text:
                 return "Should the application target Android only or iOS only?", "The supported mobile platform."
@@ -75,7 +114,7 @@ def _question_for(requirement: Requirement) -> tuple[str, str]:
             return "Should the project accept cash only, or card payments only?", "The accepted payment method."
         if category is RequirementCategory.BUDGET:
             return "Which project budget amount should the team use?", "The agreed project budget."
-        return f"The request gives conflicting direction about {topic}. Which direction should we follow?", f"The preferred direction for {topic}."
+        return f'The request gives conflicting direction regarding "{topic}". Which direction should the team follow?', f"The preferred direction for {topic}."
     if category is RequirementCategory.TIMELINE or any(word in text for word in ("deadline", "launch date", "target date", "timeframe")):
         return "What launch date or target timeframe should we plan for?", "A target date or planning timeframe."
     if category is RequirementCategory.BUDGET or "budget" in text:
@@ -86,8 +125,13 @@ def _question_for(requirement: Requirement) -> tuple[str, str]:
             "A provider choice or permission to recommend options.",
         )
     if requirement.status is RequirementStatus.MISSING:
-        return f"What should we use or decide for {topic}?", f"The missing {topic} decision or specification."
-    return f"Could you clarify what you expect for {topic}?", f"The intended scope or acceptance criteria for {topic}."
+        return f"What specification should we confirm for {topic}?", f"The missing {topic} decision or specification."
+    if _looks_like_clause(topic):
+        return (
+            f'What exact conditions, rules, or acceptance criteria apply to "{topic}"?',
+            f"Confirmed rules and acceptance criteria for {topic}.",
+        )
+    return f"Could you clarify the expected scope and measurable targets for {topic}?", f"The intended scope or acceptance criteria for {topic}."
 
 
 _INTERNAL_ID_PHRASE = re.compile(
@@ -104,13 +148,68 @@ def sanitize_user_question_text(text: str) -> str:
     return cleaned
 
 
+def _clean_topic_phrase(raw: str) -> str:
+    phrase = re.sub(
+        r"^(?:missing information|unclear requirement|unclear|requirement|project objective|constraint|integration|platform|functional|non[- ]functional):\s*",
+        "",
+        raw,
+        flags=re.I,
+    )
+    phrase = sanitize_user_question_text(phrase)
+    phrase = re.sub(r"\s+", " ", phrase).strip(" .:;-")
+    return phrase
+
+
+def _is_incomplete_phrase(phrase: str) -> bool:
+    if not phrase:
+        return True
+    if phrase.endswith(("…", "...")):
+        return True
+    last_word = phrase.split()[-1].rstrip(",;:-").casefold()
+    return last_word in _DANGLING_TOPIC_TAIL
+
+
+def _shorten_topic_preserving_meaning(phrase: str, max_chars: int = 160) -> str:
+    if len(phrase) <= max_chars:
+        return phrase
+    for match in re.finditer(r"[.;:]|,\s+(?=(?:and|or|while|whereas|so|which|where)\b)", phrase):
+        if 45 <= match.start() <= max_chars:
+            clause = phrase[: match.start()].strip(" ,;:-")
+            if clause and not _is_incomplete_phrase(clause):
+                return clause
+    bounded = truncate_at_word_boundary(phrase, max_chars)
+    words = bounded.split()
+    while len(words) > 4 and words[-1].rstrip(",;:-").casefold() in _DANGLING_TOPIC_TAIL:
+        words.pop()
+    return " ".join(words).strip(" ,;:-") or bounded
+
+
+def _looks_like_clause(phrase: str) -> bool:
+    words = phrase.split()
+    if len(words) >= 6:
+        return True
+    return bool(
+        re.search(
+            r"\b(?:only if|unless|except|provided that|as long as|must|should|shall|will|can|cannot|must not|without)\b",
+            phrase,
+            re.I,
+        )
+    )
+
+
 def _topic(requirement: Requirement) -> str:
-    title = re.sub(r"^(missing information|unclear requirement|requirement):\s*", "", requirement.title, flags=re.I)
-    title = sanitize_user_question_text(title)
-    title = re.sub(r"\s+", " ", title).strip(" .:;-")
-    if title:
-        return title[:100]
-    return "this requirement"
+    title = _clean_topic_phrase(requirement.title)
+    description = _clean_topic_phrase(requirement.description)
+    if (
+        description
+        and description.casefold() != title.casefold()
+        and (_is_incomplete_phrase(title) or (len(description) > len(title) and len(title.split()) <= 8))
+    ):
+        chosen = description
+    else:
+        chosen = title or description
+    chosen = _shorten_topic_preserving_meaning(chosen, max_chars=160)
+    return chosen or "this requirement"
 
 
 def _reason(requirement: Requirement) -> str:
@@ -190,18 +289,44 @@ def _specificity(requirement: Requirement) -> int:
     return 1
 
 
+def _mentions_access_or_auth_conflict(text: str) -> bool:
+    return any(marker in text for marker in _ACCESS_AUTH_MARKERS)
+
+
 def _group_key(requirement: Requirement) -> str | None:
-    text = f"{requirement.title} {requirement.description}".casefold()
+    text = f"{requirement.title} {requirement.description} {requirement.verification_explanation}".casefold()
     if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
-        for key, markers in {
-            "website access": ("website access", "public", "member"),
-            "authentication": ("authentication", "sign in", "login"),
-            "target platform": ("platform", "mobile-only", "desktop-only"),
-            "payment method": ("payment", "cash", "card"),
-        }.items():
-            if any(marker in text for marker in markers):
-                return f"conflict:{key}"
+        if "role permission conflict" in text:
+            match = re.search(r"role permission conflict on '([^']+)'", text, re.I)
+            if match:
+                return f"conflict:role_permission:{match.group(1)}"
+        if _mentions_access_or_auth_conflict(text):
+            return "conflict:access_auth"
+        if any(marker in text for marker in ("platform", "mobile-only", "desktop-only", "android-only", "ios-only")):
+            return "conflict:target_platform"
+        if any(marker in text for marker in ("cash", "card", "payment method")):
+            return "conflict:payment_method"
+        if "offline" in text and ("cloud" in text or "online" in text):
+            return "conflict:offline_sync"
+        if "paired" in text and "unpaired" in text:
+            return "conflict:data_pairing"
+        if requirement.category is RequirementCategory.TIMELINE or "deadline" in text:
+            return "conflict:timeline"
+        if requirement.category is RequirementCategory.BUDGET or "budget" in text:
+            return "conflict:budget"
+        if requirement.evidence_spans:
+            starts = min(span.start for span in requirement.evidence_spans)
+            ends = max(span.end for span in requirement.evidence_spans)
+            return f"conflict:spans:{starts}-{ends}"
         return f"conflict:{requirement.category}"
+    if (
+        requirement.verification_outcome is VerificationOutcome.PARTIALLY_SUPPORTED
+        and "may be compatible" in text
+        and requirement.evidence_spans
+    ):
+        starts = min(span.start for span in requirement.evidence_spans)
+        ends = max(span.end for span in requirement.evidence_spans)
+        return f"tension:spans:{starts}-{ends}"
     if requirement.category is RequirementCategory.TIMELINE or any(term in text for term in ("deadline", "target date", "timeframe")):
         return "planning:timeline"
     if requirement.category is RequirementCategory.BUDGET or "budget" in text:

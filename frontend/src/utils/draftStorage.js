@@ -2,6 +2,29 @@ import { isAnalysisResponse } from '../services/analysisService.js'
 
 export const DRAFT_STORAGE_KEY = 'briefready.workspaceDraft.v1'
 export const DRAFT_SCHEMA_VERSION = 1
+const VALID_DOMAINS = new Set(['web_development', 'mobile_applications', 'ai_data_science'])
+
+function sanitizeReviews(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const clean = {}
+  for (const [id, entry] of Object.entries(value)) {
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      clean[id] = entry
+    }
+  }
+  return clean
+}
+
+function sanitizeBrief(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const clean = {}
+  for (const [key, fieldValue] of Object.entries(value)) {
+    if (typeof fieldValue === 'string') {
+      clean[key] = fieldValue
+    }
+  }
+  return Object.keys(clean).length ? clean : null
+}
 
 export function loadDraft() {
   try {
@@ -16,14 +39,18 @@ export function loadDraft() {
     if (
       !parsed
       || typeof parsed !== 'object'
+      || Array.isArray(parsed)
       || parsed.version !== DRAFT_SCHEMA_VERSION
       || typeof parsed.request !== 'string'
       || typeof parsed.domain !== 'string'
+      || !VALID_DOMAINS.has(parsed.domain)
       || (parsed.analysis !== null && !isAnalysisResponse(parsed.analysis))
     ) {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY)
       return { draft: null, recoveredFromCorruption: true }
     }
+
+    const cleanManualBrief = sanitizeBrief(parsed.manualBrief)
 
     return {
       draft: {
@@ -33,18 +60,15 @@ export function loadDraft() {
         domain: parsed.domain,
         analysis: parsed.analysis,
         sourceRequest: typeof parsed.sourceRequest === 'string' ? parsed.sourceRequest : '',
-        requirementReviews:
-          parsed.requirementReviews && typeof parsed.requirementReviews === 'object' && !Array.isArray(parsed.requirementReviews)
-            ? parsed.requirementReviews
-            : {},
+        requirementReviews: sanitizeReviews(parsed.requirementReviews),
         completedIds: Array.isArray(parsed.completedIds)
           ? parsed.completedIds.filter((id) => typeof id === 'string')
           : [],
-        manualBrief: parsed.manualBrief && typeof parsed.manualBrief === 'object' ? parsed.manualBrief : null,
+        manualBrief: cleanManualBrief,
         manualEditedFields: Array.isArray(parsed.manualEditedFields)
           ? parsed.manualEditedFields.filter((field) => typeof field === 'string')
           : [],
-        hasManualBriefEdits: Boolean(parsed.hasManualBriefEdits && parsed.manualBrief),
+        hasManualBriefEdits: Boolean(parsed.hasManualBriefEdits && cleanManualBrief),
       },
       recoveredFromCorruption: false,
     }
@@ -59,31 +83,39 @@ export function loadDraft() {
 }
 
 export function saveDraft(state) {
+  const hasContent = Boolean(
+    (state.request && state.request.trim())
+    || state.analysis
+    || Object.keys(state.requirementReviews || {}).length
+    || (state.completedIds && state.completedIds.length)
+    || state.hasManualBriefEdits,
+  )
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return false
-    const hasContent = Boolean(
-      (state.request && state.request.trim())
-      || state.analysis
-      || Object.keys(state.requirementReviews || {}).length
-      || (state.completedIds && state.completedIds.length)
-      || state.hasManualBriefEdits,
-    )
+    if (typeof window === 'undefined' || !window.localStorage) return !hasContent
     if (!hasContent) {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY)
       return true
     }
+    const cleanDomain = typeof state.domain === 'string' && VALID_DOMAINS.has(state.domain)
+      ? state.domain
+      : 'web_development'
+    const cleanManualBrief = state.hasManualBriefEdits ? sanitizeBrief(state.manualBrief) : null
     const safePayload = {
       version: DRAFT_SCHEMA_VERSION,
       savedAt: new Date().toISOString(),
       request: typeof state.request === 'string' ? state.request : '',
-      domain: typeof state.domain === 'string' ? state.domain : 'web_development',
+      domain: cleanDomain,
       analysis: state.analysis || null,
       sourceRequest: typeof state.sourceRequest === 'string' ? state.sourceRequest : '',
-      requirementReviews: state.requirementReviews && typeof state.requirementReviews === 'object' ? state.requirementReviews : {},
-      completedIds: Array.isArray(state.completedIds) ? state.completedIds : [],
-      manualBrief: state.hasManualBriefEdits && state.manualBrief ? state.manualBrief : null,
-      manualEditedFields: Array.isArray(state.manualEditedFields) ? state.manualEditedFields : [],
-      hasManualBriefEdits: Boolean(state.hasManualBriefEdits && state.manualBrief),
+      requirementReviews: sanitizeReviews(state.requirementReviews),
+      completedIds: Array.isArray(state.completedIds)
+        ? state.completedIds.filter((id) => typeof id === 'string')
+        : [],
+      manualBrief: cleanManualBrief,
+      manualEditedFields: Array.isArray(state.manualEditedFields)
+        ? state.manualEditedFields.filter((field) => typeof field === 'string')
+        : [],
+      hasManualBriefEdits: Boolean(state.hasManualBriefEdits && cleanManualBrief),
     }
     window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(safePayload))
     return true

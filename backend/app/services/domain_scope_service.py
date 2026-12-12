@@ -130,10 +130,14 @@ _IMPORTANT_TOPIC_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 _CANONICAL_TOPIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("payment provider", re.compile(r"\bpayment\s+(?:provider|gateway|processor|method)\b", re.I)),
-    ("authentication method", re.compile(r"\b(?:authentication|login|sign[- ]in)\s+method\b|\bwhich\s+authentication\b", re.I)),
-    ("budget range", re.compile(r"\bbudget(?:\s+range)?\b", re.I)),
-    ("target deadline", re.compile(r"\b(?:target\s+deadline|launch\s+date|target\s+timeframe|completion\s+date)\b", re.I)),
+    ("conflict:access_auth", re.compile(r"\b(?:publicly\s+accessible|public\s+access|without\s+(?:login|authentication)|restricted\s+to\s+(?:approved|authenticated))\b.{0,120}\b(?:log\s*in|sign\s*in|authentication|approved\s+members|publicly\s+accessible|restricted)\b", re.I)),
+    ("conflict:payment_method", re.compile(r"\b(?:accept\s+cash|cash[- ]only|card\s+payments?\s+only|cash\s+payments?\s+be\s+excluded)\b", re.I)),
+    ("conflict:platform", re.compile(r"\b(?:android\s+only|ios\s+only|mobile\s+devices\s+only|desktop\s+devices\s+only)\b", re.I)),
+    ("conflict:offline_sync", re.compile(r"\boffline[- ]only\b.{0,80}\b(?:cloud\s+sync|online)\b", re.I)),
+    ("payment provider", re.compile(r"\bpayment\s+(?:provider|gateway|processor)\b|\bpreferred\s+payment\s+service\b", re.I)),
+    ("authentication method", re.compile(r"\b(?:authentication|login|sign[- ]in)\s+(?:method|mechanism)\b|\bwhich\s+authentication\b|\bhow\s+should\s+users\s+authenticate\b", re.I)),
+    ("budget range", re.compile(r"\bbudget(?:\s+range|\s+amount)?\b|\bavailable\s+funding\b", re.I)),
+    ("target deadline", re.compile(r"\b(?:target\s+deadline|launch\s+date|delivery\s+date|target\s+timeframe|completion\s+date|planned\s+completion)\b", re.I)),
     ("mobile platform", re.compile(r"\b(?:target\s+mobile\s+platform|android\s+or\s+ios)\b", re.I)),
     ("notification", re.compile(r"\bnotification\s+triggers?\b|\bdelivery\s+channels\b", re.I)),
     ("offline sync", re.compile(r"\boffline\s+sync\b|\bconflict(?:ing)?\s+edits\b", re.I)),
@@ -145,9 +149,52 @@ _CANONICAL_TOPIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("evaluation", re.compile(r"\b(?:model\s+evaluation|evaluation\s+criteria)\b", re.I)),
     ("monitoring", re.compile(r"\bmodel\s+deployment\s+and\s+monitoring\b|\bdrift\s+monitoring\b", re.I)),
     ("privacy", re.compile(r"\bdata\s+privacy\b|\banonymization\b", re.I)),
-    ("hosting", re.compile(r"\bhosting\s+and\s+deployment\b", re.I)),
+    ("hosting", re.compile(r"\bhosting\s+and\s+deployment\b|\bwhere\s+should\s+the\s+(?:app|application|website|system)\s+be\s+hosted\b", re.I)),
     ("third-party", re.compile(r"\bthird[- ]party\s+(?:integration|services)\b", re.I)),
 )
+
+_QUESTION_SCAFFOLDING = {
+    "which", "what", "how", "when", "where", "who", "should", "could", "would", "can",
+    "must", "will", "do", "does", "did", "is", "are", "the", "a", "an", "for", "to",
+    "of", "in", "on", "at", "with", "from", "by", "or", "and", "your", "our", "we",
+    "you", "they", "their", "this", "that", "please", "clarify", "specify", "confirm",
+    "prefer", "preferred", "expected", "required", "need", "needs", "want", "application",
+    "app", "system", "platform", "website", "project", "feature", "users", "user",
+    "team", "handle", "work", "behave", "behavior", "use", "used", "using", "follow", "apply", "applies",
+}
+_SYNONYM_MAP = {
+    "gateway": "provider",
+    "processor": "provider",
+    "providers": "provider",
+    "gateways": "provider",
+    "processors": "provider",
+    "login": "authenticate",
+    "signin": "authenticate",
+    "authentication": "authenticate",
+    "authenticated": "authenticate",
+    "timeframe": "deadline",
+    "schedule": "deadline",
+    "launch": "delivery",
+    "completion": "delivery",
+    "delivered": "delivery",
+    "deliver": "delivery",
+    "datasets": "dataset",
+    "alerts": "notification",
+    "notifications": "notification",
+    "downloading": "download",
+    "exporting": "export",
+    "retry": "retry",
+    "retried": "retry",
+    "retries": "retry",
+    "retrying": "retry",
+    "failed": "fail",
+    "fails": "fail",
+    "failure": "fail",
+    "attempts": "attempt",
+    "expired": "expire",
+    "expires": "expire",
+    "expiration": "expire",
+}
 
 
 def sanitize_user_text(value: str | None) -> str:
@@ -221,19 +268,43 @@ def _refine_questions(
             refined.append(_reconcile_question(synthetic, req, preserve_ai_wording=False))
             covered_req_ids.add(req.id)
 
-    # Deduplicate duplicates safely without merging distinct questions on different details.
+    # Deduplicate exact, canonical, conflict-span, and high-similarity duplicates safely
+    # while keeping distinct questions on different missing details separate.
     deduped: list[ClarificationQuestion] = []
     by_topic: dict[str, int] = {}
+    token_sets: list[set[str]] = []
+    exact_seen: dict[str, int] = {}
     for item in refined:
-        key = _question_topic_key(item.question, req_by_id.get(item.related_requirement_id))
-        if key in by_topic:
-            existing_idx = by_topic[key]
-            existing = deduped[existing_idx]
-            if _prefer_question(item, existing):
+        rel = req_by_id.get(item.related_requirement_id)
+        exact_key = _exact_question_key(item.question)
+        if exact_key in exact_seen:
+            existing_idx = exact_seen[exact_key]
+            if _prefer_question(item, deduped[existing_idx]):
                 deduped[existing_idx] = item
             continue
-        by_topic[key] = len(deduped)
+
+        key = _question_topic_key(item.question, rel)
+        if key is not None and key in by_topic:
+            existing_idx = by_topic[key]
+            if _prefer_question(item, deduped[existing_idx]):
+                deduped[existing_idx] = item
+                token_sets[existing_idx] = _question_content_tokens(item.question)
+            continue
+
+        tokens = _question_content_tokens(item.question)
+        semantic_idx = _find_semantic_duplicate_index(item, rel, tokens, deduped, token_sets, req_by_id)
+        if semantic_idx is not None:
+            if _prefer_question(item, deduped[semantic_idx]):
+                deduped[semantic_idx] = item
+                token_sets[semantic_idx] = tokens
+            continue
+
+        new_idx = len(deduped)
         deduped.append(item)
+        token_sets.append(tokens)
+        exact_seen[exact_key] = new_idx
+        if key is not None:
+            by_topic[key] = new_idx
 
     deduped.sort(key=lambda item: -_PRIORITY_RANK[item.priority])
     return [
@@ -245,7 +316,17 @@ def _refine_questions(
 def _prefer_question(candidate: ClarificationQuestion, current: ClarificationQuestion) -> bool:
     if _PRIORITY_RANK[candidate.priority] != _PRIORITY_RANK[current.priority]:
         return _PRIORITY_RANK[candidate.priority] > _PRIORITY_RANK[current.priority]
-    return len(candidate.question) > len(current.question)
+    cand_generic = candidate.question.casefold().startswith("can you clarify ")
+    curr_generic = current.question.casefold().startswith("can you clarify ")
+    if cand_generic != curr_generic:
+        return curr_generic
+    cand_score = len(_question_content_tokens(candidate.question)) * 10 + len(candidate.question) + (
+        15 if candidate.expected_clarification else 0
+    )
+    curr_score = len(_question_content_tokens(current.question)) * 10 + len(current.question) + (
+        15 if current.expected_clarification else 0
+    )
+    return cand_score > curr_score
 
 
 def _reconcile_question(
@@ -371,11 +452,87 @@ def _reconcile_brief(
     return brief.model_copy(update=updates) if updates else brief
 
 
-def _question_topic_key(question_text: str, requirement: Requirement | None) -> str:
-    combined = f"{question_text} {requirement.title if requirement else ''}".casefold()
+def _exact_question_key(question_text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", question_text.casefold()))
+
+
+def _question_content_tokens(question_text: str) -> set[str]:
+    tokens: set[str] = set()
+    for word in re.findall(r"[a-z0-9]{3,}", question_text.casefold()):
+        if word in _QUESTION_SCAFFOLDING:
+            continue
+        tokens.add(_SYNONYM_MAP.get(word, word))
+    return tokens
+
+
+def _conflict_spans_signature(requirement: Requirement | None) -> str | None:
+    if requirement is None:
+        return None
+    is_conflict = requirement.verification_outcome is VerificationOutcome.CONTRADICTED
+    is_shared_tension = (
+        requirement.verification_outcome is VerificationOutcome.PARTIALLY_SUPPORTED
+        and requirement.needs_human_review
+        and "may be compatible" in (requirement.verification_explanation or "").casefold()
+    )
+    if (is_conflict or is_shared_tension) and requirement.evidence_spans:
+        starts = min(span.start for span in requirement.evidence_spans)
+        ends = max(span.end for span in requirement.evidence_spans)
+        prefix = "conflict" if is_conflict else "tension"
+        return f"{prefix}:spans:{starts}-{ends}"
+    return None
+
+
+def _question_topic_key(question_text: str, requirement: Requirement | None) -> str | None:
+    span_key = _conflict_spans_signature(requirement)
+    if span_key is not None:
+        return span_key
+    # Check question text first so distinct questions attached to the same requirement aren't collapsed.
     for canonical, pattern in _CANONICAL_TOPIC_RULES:
-        if pattern.search(combined):
+        if pattern.search(question_text):
             return f"topic:{canonical}"
-    words = re.findall(r"[a-z]{4,}", question_text.casefold())
-    req_ref = requirement.id if requirement is not None else ""
-    return f"req:{req_ref}::" + " ".join(sorted(set(words)))
+    if requirement is not None:
+        req_text = f"{requirement.title} {requirement.description}".casefold()
+        for canonical, pattern in _CANONICAL_TOPIC_RULES:
+            if canonical.startswith("conflict:") and requirement.verification_outcome is not VerificationOutcome.CONTRADICTED:
+                continue
+            if pattern.search(req_text):
+                # Only assign requirement canonical key when question is generic or matches that domain.
+                if question_text.casefold().startswith("can you clarify ") or len(_question_content_tokens(question_text)) <= 4:
+                    return f"topic:{canonical}"
+    return None
+
+
+def _find_semantic_duplicate_index(
+    candidate: ClarificationQuestion,
+    candidate_req: Requirement | None,
+    candidate_tokens: set[str],
+    existing_items: list[ClarificationQuestion],
+    existing_tokens: list[set[str]],
+    req_by_id: dict[str, Requirement],
+) -> int | None:
+    if len(candidate_tokens) < 2:
+        return None
+    for idx, existing in enumerate(existing_items):
+        existing_req = req_by_id.get(existing.related_requirement_id)
+        # Never merge a contradiction resolution prompt with a non-contradiction question.
+        cand_is_conflict = candidate_req is not None and candidate_req.verification_outcome is VerificationOutcome.CONTRADICTED
+        curr_is_conflict = existing_req is not None and existing_req.verification_outcome is VerificationOutcome.CONTRADICTED
+        if cand_is_conflict != curr_is_conflict:
+            continue
+        other_tokens = existing_tokens[idx]
+        if len(other_tokens) < 2:
+            continue
+        intersection = candidate_tokens & other_tokens
+        union = candidate_tokens | other_tokens
+        if not union:
+            continue
+        jaccard = len(intersection) / len(union)
+        overlap = len(intersection) / min(len(candidate_tokens), len(other_tokens))
+        # Merge only high-overlap or fully subsumed semantically equivalent questions while
+        # protecting distinct subtopics (for example auth method vs. session timeout).
+        if (
+            (len(intersection) >= 3 and (jaccard >= 0.60 or overlap >= 0.85))
+            or (len(intersection) >= 2 and jaccard >= 0.72)
+        ):
+            return idx
+    return None

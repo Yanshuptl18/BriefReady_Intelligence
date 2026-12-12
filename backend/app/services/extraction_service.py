@@ -421,9 +421,37 @@ def _validate_evidence_presence(result: ExtractionResult, source: str) -> Extrac
     return result.model_copy(update={"objective": objective, "requirements": requirements, **fact_groups})
 
 
+_DANGLING_TITLE_TAIL_WORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "to", "of", "in", "on", "at", "for", "by", "with", "from", "if",
+    "only", "unless", "except", "and", "or", "but", "as", "can", "could",
+    "may", "might", "must", "shall", "should", "will", "would", "that",
+    "which", "when", "where", "who", "whose", "their", "your", "our",
+    "its", "this", "these", "those", "than", "not", "into", "upon",
+}
+
+
 def _fallback_title(sentence: str) -> str:
-    words = re.findall(r"[A-Za-z0-9+#.-]+", sentence)
-    return truncate_at_word_boundary(" ".join(words[:8]).strip(" ."), 160) or "Project requirement"
+    """Build a complete, readable requirement title without blind fixed-word truncation."""
+    cleaned = " ".join(sentence.split()).strip(" .")
+    if not cleaned:
+        return "Project requirement"
+    if len(cleaned) <= 140:
+        return cleaned
+
+    # Prefer cutting cleanly at an internal clause separator when a sentence exceeds 140 chars.
+    for match in re.finditer(r"[;:]|,\s+(?=(?:and|or|while|whereas|so|which|where)\b)", cleaned):
+        if 45 <= match.start() <= 140:
+            candidate = cleaned[: match.start()].strip(" ,;:-")
+            if candidate:
+                return candidate
+
+    truncated = truncate_at_word_boundary(cleaned, 140)
+    words = truncated.split()
+    while len(words) > 4 and words[-1].rstrip(",;:-").casefold() in _DANGLING_TITLE_TAIL_WORDS:
+        words.pop()
+    result = " ".join(words).strip(" ,;:-")
+    return result or truncate_at_word_boundary(cleaned, 140) or cleaned[:140].strip() or "Project requirement"
 
 
 def _split_requirement_clauses(sentence: str) -> list[str]:

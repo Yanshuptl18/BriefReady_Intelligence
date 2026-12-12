@@ -85,6 +85,85 @@ _DATE_OR_DURATION = re.compile(
 _TIME_MAX = re.compile(r"\b(?:within|under|at most|no more than)\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|minutes?|mins?)\b", re.I)
 _TIME_MIN = re.compile(r"\b(?:at least|no less than|over|more than)\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|minutes?|mins?)\b", re.I)
 
+_ROLE_GROUP = (
+    r"(?:regular\s+users?|standard\s+users?|end\s+users?|normal\s+users?|registered\s+users?|"
+    r"administrators?|admins?|super[- ]?admins?|customers?|buyers?|shoppers?|clients?|"
+    r"guests?|visitors?|anonymous\s+users?|employees?|staff(?:\s+members?)?|workers?|operators?|"
+    r"managers?|supervisors?|moderators?|reviewers?|members?|users?|everyone|anyone)"
+)
+_ACTION_WORDS = (
+    r"(?:export(?:ing|s)?|delet(?:e|ing|es)|remov(?:e|ing|es)|edit(?:ing|s)?|modif(?:y|ying|ies)|"
+    r"updat(?:e|ing|es)|view(?:ing|s)?|read(?:ing|s)?|creat(?:e|ing|es)|add(?:ing|s)?|"
+    r"approv(?:e|ing|es)|manag(?:e|ing|es)|access(?:ing|es)?|download(?:ing|s)?)"
+)
+_ACTION_NOUN_WORDS = (
+    r"(?:exports?|deletions?|removals?|edits?|modifications?|updates?|views?|"
+    r"creations?|approvals?|management|access|downloads?)"
+)
+_ACTIVE_PERMISSION = re.compile(
+    rf"\b(?P<lead_only>(?:only|exclusively)\s+)?(?P<role>{_ROLE_GROUP})"
+    rf"(?P<mid_only>\s+exclusively)?\s+"
+    rf"(?P<modal>"
+    rf"cannot|can't|must\s+not|mustn't|should\s+not|shouldn't|shall\s+not|may\s+not|"
+    rf"(?:are|is)\s+not\s+(?:allowed|permitted)\s+to|"
+    rf"(?:are|is)\s+(?:prohibited|forbidden|prevented)\s+from|"
+    rf"(?:must|should|shall|will)\s+be\s+able\s+to|"
+    rf"(?:are|is)\s+(?:able|allowed|permitted)\s+to|"
+    rf"can|may|must|should|shall|will"
+    rf")\s+"
+    rf"(?P<action>{_ACTION_WORDS})\s+"
+    rf"(?P<object>[^.!?\n]{{1,90}})",
+    re.I,
+)
+_PASSIVE_RESTRICTED_TO = re.compile(
+    rf"\b(?P<action>{_ACTION_WORDS})\s+(?P<object>[^.!?\n]{{1,60}}?)\s+"
+    rf"(?:is|are)\s+(?:restricted\s+to|limited\s+to|exclusively\s+(?:for|by|to))\s+"
+    rf"(?P<role>{_ROLE_GROUP})\b",
+    re.I,
+)
+_PASSIVE_OBJ_ACTION_RESTRICTED_TO = re.compile(
+    rf"\b(?P<object>[a-z0-9][a-z0-9\s-]{{1,50}}?)\s+(?P<action>{_ACTION_NOUN_WORDS})\s+"
+    rf"(?:is|are)\s+(?:restricted\s+to|limited\s+to|exclusively\s+(?:for|by|to))\s+"
+    rf"(?P<role>{_ROLE_GROUP})\b",
+    re.I,
+)
+_OBJECT_STOP_CLAUSE = re.compile(
+    r"\b(?:only\s+if|unless|except(?:\s+(?:for|when|if|that))?|provided\s+that|as\s+long\s+as|"
+    r"before|after|during|without|while|when|where|whereas|but|however)\b",
+    re.I,
+)
+_CONDITIONAL_PERMISSION = re.compile(
+    r"\b(?:only\s+if|unless|except(?:\s+(?:for|when|if|that))?|provided\s+that|"
+    r"subject\s+to\s+approval|when\s+approved)\b",
+    re.I,
+)
+_BROAD_SCOPE = re.compile(r"\b(?:all|every|entire|full|company[- ]wide|organization[- ]wide|system[- ]wide|global)\b", re.I)
+_SUBSET_SCOPE = re.compile(
+    r"\b(?:assigned\s+to\s+(?:them|\w+)|created\s+by\s+them|owned\s+by\s+them|"
+    r"their\s+(?:own|assigned)|for\s+their\s+(?:own\s+)?(?:team|department|account|clients?))\b",
+    re.I,
+)
+_RESOURCE_FILLER = {
+    "the", "a", "an", "any", "their", "own", "all", "every", "entire", "full",
+    "assigned", "to", "them", "created", "by", "owned", "for", "of", "in", "on",
+    "at", "from", "with", "his", "her", "its", "our", "your", "only", "system",
+    "existing", "global", "company", "organization",
+}
+
+
+@dataclass(frozen=True)
+class _RolePermission:
+    role: str
+    role_label: str
+    modality: str  # "exclusive" | "denied" | "granted"
+    action: str
+    resource: str
+    resource_head: str
+    has_broad_scope: bool
+    has_subset_scope: bool
+    is_conditional: bool
+    raw_text: str
+
 
 def detect_pairwise_conflicts(left_text: str, right_text: str) -> list[PairwiseConflictCandidate]:
     """Return explicit incompatibilities and narrow privacy/data-use tensions.
@@ -189,7 +268,248 @@ def detect_pairwise_conflicts(left_text: str, right_text: str) -> list[PairwiseC
             right_evidence=right,
             confidence=0.58,
         ))
+
+    role_conflict = detect_role_permission_conflict(left, right)
+    if role_conflict is not None:
+        candidates.append(role_conflict)
     return candidates
+
+
+def detect_role_permission_conflict(left_text: str, right_text: str) -> PairwiseConflictCandidate | None:
+    """Detect incompatible or tension-prone role-action permissions across two statements."""
+    left_perm = _parse_role_permission(left_text)
+    right_perm = _parse_role_permission(right_text)
+    if left_perm is None or right_perm is None:
+        return None
+    if left_perm.action != right_perm.action:
+        return None
+    if not _same_resource(left_perm, right_perm):
+        return None
+
+    # Complementary granted permissions for different roles do not conflict.
+    if left_perm.modality == "granted" and right_perm.modality == "granted":
+        return None
+
+    exclusive = left_perm if left_perm.modality == "exclusive" else right_perm if right_perm.modality == "exclusive" else None
+    other = right_perm if exclusive is left_perm else left_perm if exclusive is right_perm else None
+
+    if exclusive is not None and other is not None:
+        if exclusive.role == other.role and other.modality == "granted":
+            return None
+        if exclusive.role != other.role and other.modality == "denied":
+            return None
+        if exclusive.role == other.role and other.modality == "denied":
+            return PairwiseConflictCandidate(
+                left_text=left_text,
+                right_text=right_text,
+                category="role_permission_conflict",
+                explanation=(
+                    f"Role permission conflict on '{left_perm.action} {left_perm.resource}': "
+                    f"'{exclusive.role_label}' is both exclusively granted and explicitly denied this permission."
+                ),
+                left_evidence=left_text,
+                right_evidence=right_text,
+                confidence=0.76,
+            )
+        # Exclusive roleA vs granted/exclusive roleB (roleA != roleB)
+        if other.modality == "granted" and (
+            (exclusive.has_broad_scope and other.has_subset_scope)
+            or exclusive.is_conditional
+            or other.is_conditional
+        ):
+            return PairwiseConflictCandidate(
+                left_text=left_text,
+                right_text=right_text,
+                category="role_permission_scope",
+                explanation=(
+                    f"Role permissions for '{left_perm.action} {left_perm.resource}' differ in scope "
+                    f"({exclusive.role_label} vs. {other.role_label}). These rules may be compatible; "
+                    "clarify scope boundaries and exceptions."
+                ),
+                left_evidence=left_text,
+                right_evidence=right_text,
+                confidence=0.58,
+            )
+        return PairwiseConflictCandidate(
+            left_text=left_text,
+            right_text=right_text,
+            category="role_permission_conflict",
+            explanation=(
+                f"Role permission conflict on '{left_perm.action} {left_perm.resource}': "
+                f"one statement restricts it exclusively to {exclusive.role_label} while the other allows {other.role_label}."
+            ),
+            left_evidence=left_text,
+            right_evidence=right_text,
+            confidence=0.75,
+        )
+
+    # Denied vs Granted (or Denied vs Denied is harmless)
+    denied = left_perm if left_perm.modality == "denied" else right_perm if right_perm.modality == "denied" else None
+    granted = right_perm if denied is left_perm else left_perm if denied is right_perm else None
+    if denied is not None and granted is not None and granted.modality == "granted":
+        if not _roles_overlap(denied.role, granted.role):
+            return None
+        if denied.is_conditional or granted.is_conditional or (denied.has_broad_scope and granted.has_subset_scope):
+            return PairwiseConflictCandidate(
+                left_text=left_text,
+                right_text=right_text,
+                category="role_permission_scope",
+                explanation=(
+                    f"Role permissions for '{left_perm.action} {left_perm.resource}' involve conditional or "
+                    "scoped exceptions. These rules may be compatible; clarify the exact rule."
+                ),
+                left_evidence=left_text,
+                right_evidence=right_text,
+                confidence=0.58,
+            )
+        return PairwiseConflictCandidate(
+            left_text=left_text,
+            right_text=right_text,
+            category="role_permission_conflict",
+            explanation=(
+                f"Role permission conflict on '{left_perm.action} {left_perm.resource}': "
+                f"'{denied.role_label}' is both denied and granted this action."
+            ),
+            left_evidence=left_text,
+            right_evidence=right_text,
+            confidence=0.78,
+        )
+    return None
+
+
+def _parse_role_permission(text: str) -> _RolePermission | None:
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        return None
+    is_conditional = bool(_CONDITIONAL_PERMISSION.search(cleaned))
+
+    match = _ACTIVE_PERMISSION.search(cleaned)
+    if match:
+        role_raw = match.group("role")
+        modal_raw = " ".join(match.group("modal").casefold().split())
+        if modal_raw in {"must", "should", "shall", "will"} and not (match.group("lead_only") or match.group("mid_only")):
+            # Plain requirement obligations like "Users must reset passwords" without "be able to"/"only"
+            # are treated as granted only if affirmative; allow granted modal check consistently.
+            modality = "granted"
+        elif re.search(r"\bnot\b|cannot|can't|mustn't|shouldn't|prohibited|forbidden|prevented", modal_raw):
+            modality = "denied"
+        elif match.group("lead_only") or match.group("mid_only"):
+            modality = "exclusive"
+        else:
+            modality = "granted"
+        obj_phrase = _OBJECT_STOP_CLAUSE.split(match.group("object"), maxsplit=1)[0].strip(" ,.;:!?")
+        action = _canonical_action(match.group("action"))
+        resource, resource_head = _normalize_resource(obj_phrase)
+        if not resource:
+            return None
+        return _RolePermission(
+            role=_canonical_role(role_raw),
+            role_label=role_raw.strip().casefold(),
+            modality=modality,
+            action=action,
+            resource=resource,
+            resource_head=resource_head,
+            has_broad_scope=bool(_BROAD_SCOPE.search(obj_phrase)),
+            has_subset_scope=bool(_SUBSET_SCOPE.search(obj_phrase)),
+            is_conditional=is_conditional,
+            raw_text=text,
+        )
+
+    passive = _PASSIVE_RESTRICTED_TO.search(cleaned) or _PASSIVE_OBJ_ACTION_RESTRICTED_TO.search(cleaned)
+    if passive:
+        obj_phrase = passive.group("object").strip(" ,.;:!?")
+        resource, resource_head = _normalize_resource(obj_phrase)
+        if not resource:
+            return None
+        role_raw = passive.group("role")
+        return _RolePermission(
+            role=_canonical_role(role_raw),
+            role_label=role_raw.strip().casefold(),
+            modality="exclusive",
+            action=_canonical_action(passive.group("action")),
+            resource=resource,
+            resource_head=resource_head,
+            has_broad_scope=bool(_BROAD_SCOPE.search(obj_phrase)),
+            has_subset_scope=bool(_SUBSET_SCOPE.search(obj_phrase)),
+            is_conditional=is_conditional,
+            raw_text=text,
+        )
+    return None
+
+
+def _canonical_role(raw: str) -> str:
+    norm = " ".join(raw.casefold().split())
+    if re.search(r"\b(?:super[- ]?)?admins?\b|\badministrators?\b", norm):
+        return "administrator"
+    if re.search(r"\b(?:regular|standard|end|normal|registered)\s+users?\b|\bmembers?\b", norm):
+        return "regular_user"
+    if re.search(r"\b(?:customers?|buyers?|shoppers?|clients?)\b", norm):
+        return "customer"
+    if re.search(r"\b(?:guests?|visitors?|anonymous\s+users?)\b", norm):
+        return "guest"
+    if re.search(r"\b(?:employees?|staff(?:\s+members?)?|workers?|operators?)\b", norm):
+        return "employee"
+    if re.search(r"\b(?:managers?|supervisors?)\b", norm):
+        return "manager"
+    if re.search(r"\b(?:moderators?|reviewers?)\b", norm):
+        return "moderator"
+    return "any_user"
+
+
+def _roles_overlap(left_role: str, right_role: str) -> bool:
+    return left_role == right_role or "any_user" in {left_role, right_role}
+
+
+def _canonical_action(raw: str) -> str:
+    word = raw.casefold().strip()
+    for canonical, prefixes in (
+        ("export", ("export",)),
+        ("download", ("download",)),
+        ("delete", ("delet", "remov")),
+        ("edit", ("edit", "modif", "updat")),
+        ("view", ("view", "read")),
+        ("create", ("creat", "add")),
+        ("approve", ("approv",)),
+        ("manage", ("manag",)),
+        ("access", ("access",)),
+    ):
+        if any(word.startswith(prefix) for prefix in prefixes):
+            return canonical
+    return word
+
+
+def _singularize(word: str) -> str:
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 4 and word.endswith(("ches", "shes", "xes", "sses", "zes")):
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word
+
+
+def _normalize_resource(phrase: str) -> tuple[str, str]:
+    tokens = [
+        _singularize(tok)
+        for tok in re.findall(r"[a-z0-9]+", phrase.casefold())
+        if tok not in _RESOURCE_FILLER
+    ]
+    if not tokens:
+        return "", ""
+    head = tokens[-1]
+    if len(head) < 3 or head in {"it", "them", "this", "that", "one"}:
+        return "", ""
+    return " ".join(tokens[-2:]), head
+
+
+def _same_resource(left: _RolePermission, right: _RolePermission) -> bool:
+    if left.resource == right.resource:
+        return True
+    if left.resource_head != right.resource_head:
+        return False
+    # Allow unqualified resource ("report") to match qualified specialization ("financial report"),
+    # but keep differently qualified types ("financial report" vs "marketing report") separate.
+    return len(left.resource.split()) == 1 or len(right.resource.split()) == 1
 
 
 def _money_value(match: re.Match[str]) -> float:
