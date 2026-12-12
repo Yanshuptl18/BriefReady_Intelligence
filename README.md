@@ -9,7 +9,6 @@ BriefReady Intelligence turns informal client project messages into structured, 
 - **Production Backend API (Render):** [briefready-intelligence-api.onrender.com](https://briefready-intelligence-api.onrender.com) *(currently running pushed commit `381deae`)*
 - **Backend Health Check:** [briefready-intelligence-api.onrender.com/api/v1/health](https://briefready-intelligence-api.onrender.com/api/v1/health)
 - **Interactive API Docs (Swagger):** [briefready-intelligence-api.onrender.com/docs](https://briefready-intelligence-api.onrender.com/docs)
-- **Round 3 Final Report PDF:** [BriefReady_Intelligence_Round3_Final_Report.pdf](outputs/submission/BriefReady_Intelligence_Round3_Final_Report.pdf)
 - **Prior Reports (Preserved):** [Round 1 Proposal PDF](BriefReady_Round1_Proposal_202311088.pdf) · [Round 2 Project Report PDF](BriefReady_Round2_Report_202311088.pdf)
 
 ---
@@ -349,8 +348,6 @@ BriefReady_Intelligence/
 ├── main_refined.tex                      # LaTeX source for Round 2 report PDF
 ├── BriefReady_Round1_Proposal_202311088.pdf
 ├── BriefReady_Round2_Report_202311088.pdf
-├── outputs/submission/
-│   └── BriefReady_Intelligence_Round3_Final_Report.pdf
 ├── backend/
 │   ├── requirements.txt
 │   ├── scripts/list_gemini_models.py     # Utility to inspect available Gemini models
