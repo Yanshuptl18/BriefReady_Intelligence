@@ -8,6 +8,7 @@ from app.schemas.brief import ProjectBrief
 from app.schemas.deliverable import Deliverable
 from app.schemas.question import ClarificationQuestion, QuestionPriority
 from app.schemas.requirement import Requirement, RequirementCategory, RequirementStatus, VerificationOutcome
+from app.services.question_generation_service import _question_for
 from app.services.scope_output_service import ScopeOutputs
 
 _INTERNAL_ID_PATTERN = re.compile(
@@ -255,14 +256,14 @@ def _refine_questions(
         if req.id in covered_req_ids:
             continue
         if req.category is RequirementCategory.MISSING_INFORMATION or req.status is RequirementStatus.MISSING:
-            label = req.title.replace("Missing information:", "").strip() or req.description
+            natural_q, natural_expected = _question_for(req)
             synthetic = ClarificationQuestion(
                 id=f"q-gap-{len(refined) + 1}",
-                question=f"Can you clarify {label}?",
+                question=natural_q,
                 priority=QuestionPriority.IMPORTANT,
                 related_requirement_id=req.id,
                 reason="This project specification was identified as missing from the request.",
-                expected_clarification=f"Confirmed specification for {label}.",
+                expected_clarification=natural_expected,
                 needs_human_review=True,
             )
             refined.append(_reconcile_question(synthetic, req, preserve_ai_wording=False))
@@ -352,6 +353,7 @@ def _reconcile_question(
             or "provide specifics" in q_text.casefold()
             or q_text.casefold().startswith("can you clarify ")
         )
+        matched_template = False
         for pattern, rich_q, rich_priority, rich_reason, rich_expected in _SPECIFIC_GAP_TEMPLATES:
             if pattern.search(haystack):
                 if generic_question or not preserve_ai_wording:
@@ -360,7 +362,18 @@ def _reconcile_question(
                     expected = rich_expected
                 if _PRIORITY_RANK[rich_priority] > _PRIORITY_RANK[priority]:
                     priority = rich_priority
+                matched_template = True
                 break
+        if (
+            not matched_template
+            and generic_question
+            and not preserve_ai_wording
+            and (requirement.status is RequirementStatus.MISSING or requirement.category is RequirementCategory.MISSING_INFORMATION)
+        ):
+            natural_q, natural_expected = _question_for(requirement)
+            q_text = natural_q
+            if not expected or expected.casefold().startswith("confirmed specification for "):
+                expected = natural_expected
         priority = _aligned_priority(haystack, requirement, priority)
 
     return question.model_copy(

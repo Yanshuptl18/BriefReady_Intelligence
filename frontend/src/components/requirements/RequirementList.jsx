@@ -165,7 +165,7 @@ export default function RequirementList({
         </div>
       ) : (
         <div className="empty-filter-wrapper">
-          <EmptyState title="No requirements match these filters" text="Try clearing search keywords or switching category, status, or review filters." />
+          <EmptyState headingLevel={4} title="No requirements match these filters" text="Try clearing search keywords or switching category, status, or review filters." />
           {hasActiveFilters && (
             <button type="button" className="review-btn review-btn-primary" onClick={clearAllFilters}>
               Clear all filters

@@ -369,3 +369,180 @@ def test_end_to_end_scoped_exception_stays_partial_and_uncontradicted(monkeypatc
     assert all(req.needs_human_review is True for req in partial_reqs)
     assert len(response.clarification_questions) >= 1
     assert "may be compatible" in " ".join(req.verification_explanation.lower() for req in partial_reqs)
+
+
+def test_step6b_case_b_project_owner_conflict_requires_review_and_never_confirms(monkeypatch):
+    _offline_settings(monkeypatch)
+    left = "Users cannot delete projects."
+    right = "Project owners can delete their own projects."
+    original_text = f"{left} {right}"
+
+    candidate = detect_role_permission_conflict(left, right)
+    assert candidate is not None
+    assert candidate.category == "role_permission_scope"
+    assert "may be compatible" in candidate.explanation.lower()
+
+    reconciled = reconcile_requirement_conflicts(
+        [
+            _req("req-owner-1", left, left, original_text),
+            _req("req-owner-2", right, right, original_text),
+        ],
+        original_text,
+    )
+    assert [req.id for req in reconciled] == ["req-owner-1", "req-owner-2"]
+    for req in reconciled:
+        assert req.status is not RequirementStatus.CONFIRMED
+        assert req.status is RequirementStatus.UNCLEAR
+        assert req.verification_outcome is VerificationOutcome.PARTIALLY_SUPPORTED
+        assert req.needs_human_review is True
+        assert [(s.start, s.end, s.quote) for s in req.evidence_spans] == [
+            (0, len(left), left),
+            (len(left) + 1, len(original_text), right),
+        ]
+
+    response = analysis_service.analyze_request(
+        AnalysisRequest(original_text=original_text, domain=Domain.WEB_DEVELOPMENT)
+    )
+    matched = [
+        req for req in response.requirements if req.description in {left, right}
+    ]
+    assert len(matched) == 2
+    assert all(req.status is RequirementStatus.UNCLEAR for req in matched)
+    assert all(req.verification_outcome is VerificationOutcome.PARTIALLY_SUPPORTED for req in matched)
+    assert all(req.needs_human_review is True for req in matched)
+    scope_qs = [
+        q for q in response.clarification_questions if "delete project" in q.question.lower()
+    ]
+    assert len(scope_qs) == 1
+
+
+def test_step6b_case_c_manager_vs_employee_approve_payments_contradicted(monkeypatch):
+    _offline_settings(monkeypatch)
+    text = (
+        "Only managers can approve payments. "
+        "Employees must be able to approve payments."
+    )
+    response = analysis_service.analyze_request(
+        AnalysisRequest(original_text=text, domain=Domain.WEB_DEVELOPMENT)
+    )
+
+    contradicted = [
+        req
+        for req in response.requirements
+        if req.verification_outcome is VerificationOutcome.CONTRADICTED
+    ]
+    assert len(contradicted) == 2
+    assert {req.description for req in contradicted} == {
+        "Only managers can approve payments.",
+        "Employees must be able to approve payments.",
+    }
+    blocking_qs = [
+        q
+        for q in response.clarification_questions
+        if q.priority is QuestionPriority.BLOCKING
+        and "approve payment" in q.question.lower()
+    ]
+    assert len(blocking_qs) == 1
+    expected_lines = "\n".join(
+        f"- [{q.priority.value.capitalize()}] {q.question}"
+        for q in response.clarification_questions
+    )
+    assert response.project_brief.open_questions == expected_lines
+
+
+def test_step6b_case_d_broad_vs_only_assigned_export_preserved_for_review(monkeypatch):
+    _offline_settings(monkeypatch)
+    left = "Administrators can export all reports."
+    right = "Regular users can export only their assigned reports."
+    original_text = f"{left} {right}"
+
+    candidate = detect_role_permission_conflict(left, right)
+    assert candidate is not None
+    assert candidate.category == "role_permission_scope"
+    assert "may be compatible" in candidate.explanation.lower()
+
+    response = analysis_service.analyze_request(
+        AnalysisRequest(original_text=original_text, domain=Domain.WEB_DEVELOPMENT)
+    )
+    assert not any(
+        req.verification_outcome is VerificationOutcome.CONTRADICTED
+        for req in response.requirements
+    )
+    matched = [
+        req for req in response.requirements if req.description in {left, right}
+    ]
+    assert len(matched) == 2
+    for req in matched:
+        assert req.status is RequirementStatus.UNCLEAR
+        assert req.verification_outcome is VerificationOutcome.PARTIALLY_SUPPORTED
+        assert req.needs_human_review is True
+        assert [(s.start, s.end, s.quote) for s in req.evidence_spans] == [
+            (0, len(left), left),
+            (len(left) + 1, len(original_text), right),
+        ]
+    scope_qs = [
+        q for q in response.clarification_questions if "export report" in q.question.lower()
+    ]
+    assert len(scope_qs) == 1
+
+
+def test_step6b_extended_role_singular_plural_and_boundary_safety():
+    # Singular & plural variations of owner, project owner, lead, and author
+    assert detect_role_permission_conflict(
+        "Only a project owner can delete projects.",
+        "Regular users can delete projects.",
+    ).category == "role_permission_conflict"
+    assert detect_role_permission_conflict(
+        "Owners cannot edit invoices.",
+        "An owner must be able to edit invoices.",
+    ).category == "role_permission_conflict"
+    assert detect_role_permission_conflict(
+        "Only leads can approve milestones.",
+        "Employees can approve milestones.",
+    ).category == "role_permission_conflict"
+    assert detect_role_permission_conflict(
+        "Authors cannot delete articles.",
+        "An author can delete articles.",
+    ).category == "role_permission_conflict"
+
+    # Substrings in unrelated words must NOT trigger role detection
+    assert detect_role_permission_conflict(
+        "The ownership audit workflow can delete records.",
+        "Users cannot delete records.",
+    ) is None
+    assert detect_role_permission_conflict(
+        "Leadership reports can export logs.",
+        "Regular users cannot export logs.",
+    ) is None
+    assert detect_role_permission_conflict(
+        "Authorized sessions can export records.",
+        "Guests cannot export records.",
+    ) is None
+
+
+def test_step6b_negative_non_conflicting_roles_actions_resources_and_legitimate_scopes():
+    non_conflicting = [
+        # Different actions on same resource
+        ("Project owners can edit projects.", "Regular users can view projects."),
+        # Different resources with same action
+        ("Project owners can delete projects.", "Regular users can delete drafts."),
+        # Non-overlapping roles with denied vs granted
+        ("Authors cannot delete invoices.", "Managers can delete invoices."),
+        # Non-overlapping roles should not be treated as identical
+        ("Leads can approve reports.", "Project owners can approve reports."),
+        # Legitimate broad permissions across two administrative/management roles
+        ("Administrators can export all reports.", "Managers can export all reports."),
+        # Legitimate scoped permissions on non-overlapping actions/resources
+        ("Regular users can export their own reports.", "Project owners can delete their own projects."),
+    ]
+    for left, right in non_conflicting:
+        assert detect_pairwise_conflicts(left, right) == [], f"Unexpected conflict for {left!r} vs {right!r}"
+
+    # Conditional exception stays conservative (scope review, not CONTRADICTED)
+    cond = detect_role_permission_conflict(
+        "Users can export reports.",
+        "Users can export reports only if approved by an owner.",
+    )
+    assert cond is not None
+    assert cond.category == "role_permission_scope"
+    assert "may be compatible" in cond.explanation.lower()

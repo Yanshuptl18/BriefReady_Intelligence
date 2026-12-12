@@ -313,4 +313,25 @@ describe('BriefReady analysis workflow', () => {
       expect.objectContaining({ reviewSummary: expect.objectContaining({ reviewedCount: 1, edited: 1 }) }),
     )
   })
+
+  it('maintains sequential heading levels across input and empty filter views and makes source region focusable', async () => {
+    installBackend()
+    const user = userEvent.setup()
+    render(<App />)
+
+    const inputHeadings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6')).map((el) => Number(el.tagName[1]))
+    expect(inputHeadings.length).toBeGreaterThanOrEqual(4)
+    for (let index = 1; index < inputHeadings.length; index += 1) {
+      expect(inputHeadings[index] - inputHeadings[index - 1]).toBeLessThanOrEqual(1)
+    }
+    expect(document.querySelector('.empty-results .empty-state h3')?.textContent).toContain('Your review starts with the source')
+
+    await submitRequest(user)
+    const sourceRegion = await screen.findByRole('region', { name: 'Original client request' })
+    expect(sourceRegion.classList.contains('source-card')).toBe(true)
+    expect(sourceRegion.getAttribute('tabindex')).toBe('0')
+
+    await user.type(screen.getByLabelText('Search requirements'), 'zzzz-nonexistent-term')
+    expect(document.querySelector('.empty-filter-wrapper .empty-state h4')?.textContent).toContain('No requirements match these filters')
+  })
 })

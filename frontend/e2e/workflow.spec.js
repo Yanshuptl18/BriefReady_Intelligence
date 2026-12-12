@@ -200,12 +200,12 @@ test('submits to a real local FastAPI process in fallback mode without credentia
   await expect(page.locator('.brief-field').filter({ has: page.getByRole('heading', { name: 'Budget' }) }).locator('p')).toContainText('$5,000')
 })
 
-test('has no critical or serious accessibility violations on input and results screens', async ({ page }) => {
+test('has no critical or serious accessibility violations or heading-order issues on input and results screens', async ({ page }) => {
   await mockAnalysis(page)
   await page.goto('/')
   const inputResults = await new AxeBuilder({ page }).analyze()
   const summarize = (results) => results.violations
-    .filter((item) => ['critical', 'serious'].includes(item.impact))
+    .filter((item) => ['critical', 'serious'].includes(item.impact) || item.id === 'heading-order')
     .map((item) => ({ id: item.id, impact: item.impact, nodes: item.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })) }))
   expect(summarize(inputResults), JSON.stringify(summarize(inputResults), null, 2)).toEqual([])
 
@@ -270,4 +270,73 @@ test('previews demo data without backend call, reviews requirements, highlights 
   const pdf = await readFile(path)
   expect(pdfTextContent(pdf)).toContain('Customers browse clothing products by category and size.')
   expect(pdfTextContent(pdf)).toContain('Reviewer actions:')
+})
+
+test('long source card is keyboard-focusable, keyboard-scrollable, highlights spans, and passes Axe without violations', async ({ page }) => {
+  const longSegment = 'Customers can filter catalog items by category and save favorite products. '
+  const longRequest = `${requestText} ${longSegment.repeat(170)}`.slice(0, 12000)
+
+  await mockAnalysis(page, {
+    ...analysisResponse,
+    execution_mode: 'fallback',
+    verification_mode: 'deterministic',
+    mode_warning: 'Local fallback was used.',
+    requirements: [
+      {
+        ...analysisResponse.requirements[0],
+        evidence_quote: requestText,
+        evidence_spans: [
+          { start: 0, end: requestText.length, quote: requestText, match_type: 'exact' },
+        ],
+      },
+      ...analysisResponse.requirements.slice(1),
+    ],
+  })
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await analyze(page, longRequest)
+
+  const sourceCard = page.getByRole('region', { name: 'Original client request' })
+  await expect(sourceCard).toBeVisible()
+  await expect(sourceCard).toHaveAttribute('tabindex', '0')
+
+  const isScrollable = await sourceCard.evaluate((el) => el.scrollHeight > el.clientHeight)
+  expect(isScrollable).toBe(true)
+
+  // Verify Axe reports zero violations (including scrollable-region-focusable and heading-order)
+  const longAxe = await new AxeBuilder({ page }).analyze()
+  expect(longAxe.violations, JSON.stringify(longAxe.violations, null, 2)).toEqual([])
+
+  // Verify keyboard Tab reaches .source-card and PageDown scrolls it
+  await page.getByRole('button', { name: /Retry AI analysis/ }).focus()
+  let reachedSourceCard = false
+  for (let step = 0; step < 12; step += 1) {
+    await page.keyboard.press('Tab')
+    if (await sourceCard.evaluate((el) => document.activeElement === el)) {
+      reachedSourceCard = true
+      break
+    }
+  }
+  expect(reachedSourceCard).toBe(true)
+
+  const beforeScroll = await sourceCard.evaluate((el) => el.scrollTop)
+  await sourceCard.scrollIntoViewIfNeeded()
+  await sourceCard.focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('PageDown')
+  const afterScroll = await sourceCard.evaluate((el) => el.scrollTop)
+  expect(afterScroll).toBeGreaterThan(beforeScroll)
+
+  // Verify existing source highlighting and desktop/mobile layout remain intact
+  await page.getByRole('button', { name: 'Show in source' }).first().click()
+  await expect(page.locator('.source-card blockquote mark.source-highlight')).toHaveText(requestText)
+
+  const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  expect(desktopOverflow).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  expect(mobileOverflow).toBe(true)
 })

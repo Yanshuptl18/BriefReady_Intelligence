@@ -240,11 +240,11 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
         <OverviewCard label="Missing" value={missingCount} note="Not specified in the request" tone="missing" />
       </div>
       <div className="review-split">
-        <div className="source-card">
-          <div className="source-heading"><div><span className="step-chip source-chip">SOURCE</span><h3>Original client request</h3></div><span className="source-lock">Read-only source</span></div>
+        <section className="source-card" tabIndex={0} aria-labelledby="source-card-title">
+          <div className="source-heading"><div><span className="step-chip source-chip">SOURCE</span><h3 id="source-card-title">Original client request</h3></div><span className="source-lock">Read-only source</span></div>
           <blockquote>{renderSourceWithHighlight(sourceRequest, highlightedTarget)}</blockquote>
           {highlightedTarget && <button type="button" className="reset-brief-link source-clear-btn" onClick={() => setHighlightedTarget(null)}>Clear source highlight</button>}
-        </div>
+        </section>
         <RequirementList
           requirements={analysis.requirements}
           reviews={requirementReviews}

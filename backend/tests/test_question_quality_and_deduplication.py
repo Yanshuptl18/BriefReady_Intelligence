@@ -299,3 +299,172 @@ def test_duplicate_conflict_questions_consolidate_while_distinct_conflicts_stay_
     assert len(consolidated.questions) == 1
     assert consolidated.questions[0].question == "Should dashboard be public without login or restricted?"
     assert consolidated.project_brief.open_questions == "- [Blocking] Should dashboard be public without login or restricted?"
+
+
+def test_step6c_natural_wording_for_budget_timeline_tech_acceptance_and_vague_inputs():
+    budget_req = _req(
+        "missing-budget-range",
+        "Missing information: Budget range",
+        "The budget range has not been finalized.",
+        category=RequirementCategory.MISSING_INFORMATION,
+        status=RequirementStatus.MISSING,
+        outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+    )
+    timeline_req = _req(
+        "missing-timeline",
+        "Missing information: Target deadline",
+        "No target deadline was stated.",
+        category=RequirementCategory.TIMELINE,
+        status=RequirementStatus.MISSING,
+        outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+    )
+    tech_req = _req(
+        "missing-tech",
+        "Missing information: Technology stack",
+        "No target technology stack or framework was selected.",
+        category=RequirementCategory.PLATFORM,
+        status=RequirementStatus.MISSING,
+        outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+    )
+    acceptance_req = _req(
+        "missing-acceptance",
+        "Missing information: Acceptance criteria",
+        "Acceptance criteria for final sign-off are missing.",
+        category=RequirementCategory.MISSING_INFORMATION,
+        status=RequirementStatus.MISSING,
+        outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+    )
+    vague_empty_req = _req(
+        "unclear-empty",
+        "   ",
+        "",
+        category=RequirementCategory.UNCLEAR,
+        status=RequirementStatus.UNCLEAR,
+        outcome=VerificationOutcome.INSUFFICIENT_EVIDENCE,
+    )
+    dangling_req = _req(
+        "unclear-dangling",
+        "User onboarding flow with",
+        "User onboarding flow with",
+        category=RequirementCategory.FUNCTIONAL,
+        status=RequirementStatus.UNCLEAR,
+        outcome=VerificationOutcome.PARTIALLY_SUPPORTED,
+        quote="User onboarding flow with",
+    )
+    vague_perf_req = _req(
+        "unclear-perf",
+        "Storefront design and speed",
+        "The storefront design should feel modern and pages must load fast",
+        category=RequirementCategory.NON_FUNCTIONAL,
+        status=RequirementStatus.UNCLEAR,
+        outcome=VerificationOutcome.PARTIALLY_SUPPORTED,
+        quote="The storefront design should feel modern and pages must load fast",
+    )
+
+    reqs = [
+        budget_req,
+        timeline_req,
+        tech_req,
+        acceptance_req,
+        vague_empty_req,
+        dangling_req,
+        vague_perf_req,
+    ]
+    raw_questions = generate_questions(
+        "The storefront design should feel modern and pages must load fast. User onboarding flow with",
+        reqs,
+    )
+    # Also simulate a missing synthetic gap falling back through refine_scope_outputs directly.
+    scope = refine_scope_outputs(
+        reqs,
+        ScopeOutputs(
+            questions=[q for q in raw_questions if q.related_requirement_id != "missing-budget-range"],
+            deliverables=[],
+            project_brief=ProjectBrief(),
+        ),
+    )
+    by_req = {q.related_requirement_id: q.question for q in scope.questions}
+
+    assert by_req["missing-budget-range"] == "What budget range should we plan for?"
+    assert by_req["missing-timeline"] == "What is the expected project timeline or target launch date?"
+    assert by_req["missing-tech"] == "Which technologies or platforms should be used?"
+    assert by_req["missing-acceptance"] == "Which measurable acceptance criteria must be met before sign-off?"
+    assert "What exact conditions, rules, or acceptance criteria apply to" not in by_req["unclear-perf"]
+    assert "measurable performance" in by_req["unclear-perf"].casefold()
+    assert not any(q.casefold().startswith("can you clarify ") for q in by_req.values())
+    assert not by_req["unclear-dangling"].endswith((' with"?', ' for"?', ' to"?', ' with?', ' for?'))
+    assert "this requirement" not in by_req["unclear-empty"].casefold()
+    assert by_req["unclear-empty"].endswith("?")
+
+
+def test_step6c_confirmed_details_not_questioned_while_role_scope_and_domains_work(monkeypatch):
+    monkeypatch.setattr(
+        analysis_service,
+        "settings",
+        SimpleNamespace(
+            analysis_mode="fallback",
+            llm_enabled=False,
+            llm_provider="none",
+            gemini_api_key="",
+            gemini_model="",
+            llm_fallback_to_mock=True,
+            llm_timeout_seconds=1,
+            llm_max_retries=0,
+            llm_max_backoff_seconds=1,
+            llm_max_input_chars=12_000,
+            llm_max_output_tokens=1_536,
+        ),
+    )
+
+    # 1. Web example with confirmed Stripe, USD 8,000 budget, and 15 January deadline -> no redundant questions
+    confirmed_web = analysis_service.analyze_request(
+        AnalysisRequest(
+            original_text=(
+                "Customers must be able to place orders using Stripe payments. "
+                "The project budget is USD 8000 and launch must complete by 15 January 2027."
+            ),
+            domain=Domain.WEB_DEVELOPMENT,
+        )
+    )
+    confirmed_qs = " ".join(q.question.casefold() for q in confirmed_web.clarification_questions)
+    assert "payment provider" not in confirmed_qs
+    assert "budget range" not in confirmed_qs
+    assert "target launch date" not in confirmed_qs
+
+    # 2. AI/Data Science domain example + role-permission scope boundaries
+    ai_and_roles = analysis_service.analyze_request(
+        AnalysisRequest(
+            original_text=(
+                "We need a machine learning model to forecast demand. "
+                "Administrators can export all reports. "
+                "Regular users can export only their assigned reports."
+            ),
+            domain=Domain.AI_DATA_SCIENCE,
+        )
+    )
+    ai_qs = [q.question for q in ai_and_roles.clarification_questions]
+    assert not any(q.startswith("Can you clarify ") for q in ai_qs)
+    assert any("prediction target" in q.casefold() for q in ai_qs)
+    assert any("data source" in q.casefold() for q in ai_qs)
+    assert any("evaluation metric" in q.casefold() for q in ai_qs)
+    role_scope_qs = [q for q in ai_qs if "export report" in q.casefold()]
+    assert len(role_scope_qs) == 1
+    assert "bounded" in role_scope_qs[0].casefold()
+
+    # 3. Open questions in brief stay synced line-for-line and duplicate wording stays merged
+    dup_scope = refine_scope_outputs(
+        [
+            _req("m-budget", "Missing information: Budget range", "Budget undecided.", category=RequirementCategory.MISSING_INFORMATION, status=RequirementStatus.MISSING),
+            _req("m-budget-2", "Project funding", "Budget undecided.", category=RequirementCategory.BUDGET, status=RequirementStatus.MISSING),
+        ],
+        ScopeOutputs(
+            questions=[
+                ClarificationQuestion(id="q1", question="Can you clarify Budget range?", priority=QuestionPriority.MINOR, related_requirement_id="m-budget"),
+                ClarificationQuestion(id="q2", question="What budget range should we plan around?", priority=QuestionPriority.IMPORTANT, related_requirement_id="m-budget-2"),
+            ],
+            deliverables=[],
+            project_brief=ProjectBrief(),
+        ),
+    )
+    assert len(dup_scope.questions) == 1
+    assert dup_scope.project_brief.open_questions == f"- [Important] {dup_scope.questions[0].question}"

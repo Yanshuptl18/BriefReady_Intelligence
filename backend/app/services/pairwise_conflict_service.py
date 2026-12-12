@@ -87,7 +87,8 @@ _TIME_MIN = re.compile(r"\b(?:at least|no less than|over|more than)\s+(\d+(?:\.\
 
 _ROLE_GROUP = (
     r"(?:regular\s+users?|standard\s+users?|end\s+users?|normal\s+users?|registered\s+users?|"
-    r"administrators?|admins?|super[- ]?admins?|customers?|buyers?|shoppers?|clients?|"
+    r"administrators?|admins?|super[- ]?admins?|project\s+owners?|owners?|"
+    r"project\s+leads?|team\s+leads?|leads?|authors?|customers?|buyers?|shoppers?|clients?|"
     r"guests?|visitors?|anonymous\s+users?|employees?|staff(?:\s+members?)?|workers?|operators?|"
     r"managers?|supervisors?|moderators?|reviewers?|members?|users?|everyone|anyone)"
 )
@@ -101,7 +102,7 @@ _ACTION_NOUN_WORDS = (
     r"creations?|approvals?|management|access|downloads?)"
 )
 _ACTIVE_PERMISSION = re.compile(
-    rf"\b(?P<lead_only>(?:only|exclusively)\s+)?(?P<role>{_ROLE_GROUP})"
+    rf"\b(?P<lead_only>(?:only|exclusively)\s+)?(?:(?:a|an|the)\s+)?(?P<role>{_ROLE_GROUP})"
     rf"(?P<mid_only>\s+exclusively)?\s+"
     rf"(?P<modal>"
     rf"cannot|can't|must\s+not|mustn't|should\s+not|shouldn't|shall\s+not|may\s+not|"
@@ -143,6 +144,7 @@ _SUBSET_SCOPE = re.compile(
     r"their\s+(?:own|assigned)|for\s+their\s+(?:own\s+)?(?:team|department|account|clients?))\b",
     re.I,
 )
+_RESTRICTED_SCOPE = re.compile(r"\bonly\b", re.I)
 _RESOURCE_FILLER = {
     "the", "a", "an", "any", "their", "own", "all", "every", "entire", "full",
     "assigned", "to", "them", "created", "by", "owned", "for", "of", "in", "on",
@@ -161,6 +163,7 @@ class _RolePermission:
     resource_head: str
     has_broad_scope: bool
     has_subset_scope: bool
+    has_restricted_scope: bool
     is_conditional: bool
     raw_text: str
 
@@ -286,8 +289,50 @@ def detect_role_permission_conflict(left_text: str, right_text: str) -> Pairwise
     if not _same_resource(left_perm, right_perm):
         return None
 
-    # Complementary granted permissions for different roles do not conflict.
+    # Compare broad vs. restricted/scoped granted permissions instead of blindly discarding granted pairs.
     if left_perm.modality == "granted" and right_perm.modality == "granted":
+        broad = (
+            left_perm
+            if left_perm.has_broad_scope and not left_perm.has_subset_scope and not left_perm.has_restricted_scope
+            else right_perm
+            if right_perm.has_broad_scope and not right_perm.has_subset_scope and not right_perm.has_restricted_scope
+            else None
+        )
+        narrow = right_perm if broad is left_perm else left_perm if broad is right_perm else None
+        if broad is not None and narrow is not None and (
+            narrow.has_subset_scope or narrow.has_restricted_scope or narrow.is_conditional
+        ):
+            return PairwiseConflictCandidate(
+                left_text=left_text,
+                right_text=right_text,
+                category="role_permission_scope",
+                explanation=(
+                    f"Role permissions for '{left_perm.action} {left_perm.resource}' differ in scope "
+                    f"({broad.role_label} has broad access while {narrow.role_label} has scoped or restricted access). "
+                    "These rules may be compatible; clarify exact scope boundaries."
+                ),
+                left_evidence=left_text,
+                right_evidence=right_text,
+                confidence=0.58,
+            )
+        if _roles_overlap(left_perm.role, right_perm.role) and (
+            left_perm.is_conditional != right_perm.is_conditional
+            or left_perm.has_restricted_scope != right_perm.has_restricted_scope
+            or left_perm.has_subset_scope != right_perm.has_subset_scope
+        ):
+            return PairwiseConflictCandidate(
+                left_text=left_text,
+                right_text=right_text,
+                category="role_permission_scope",
+                explanation=(
+                    f"Role permissions for '{left_perm.action} {left_perm.resource}' specify differing conditions "
+                    f"or scope limits ({left_perm.role_label} vs. {right_perm.role_label}). "
+                    "These rules may be compatible; clarify the exact boundary."
+                ),
+                left_evidence=left_text,
+                right_evidence=right_text,
+                confidence=0.58,
+            )
         return None
 
     exclusive = left_perm if left_perm.modality == "exclusive" else right_perm if right_perm.modality == "exclusive" else None
@@ -349,14 +394,24 @@ def detect_role_permission_conflict(left_text: str, right_text: str) -> Pairwise
     if denied is not None and granted is not None and granted.modality == "granted":
         if not _roles_overlap(denied.role, granted.role):
             return None
-        if denied.is_conditional or granted.is_conditional or (denied.has_broad_scope and granted.has_subset_scope):
+        if (
+            denied.is_conditional
+            or granted.is_conditional
+            or (denied.has_broad_scope and granted.has_subset_scope)
+            or (
+                denied.role == "any_user"
+                and granted.role != "any_user"
+                and (granted.has_subset_scope or granted.has_restricted_scope)
+            )
+        ):
             return PairwiseConflictCandidate(
                 left_text=left_text,
                 right_text=right_text,
                 category="role_permission_scope",
                 explanation=(
                     f"Role permissions for '{left_perm.action} {left_perm.resource}' involve conditional or "
-                    "scoped exceptions. These rules may be compatible; clarify the exact rule."
+                    f"scoped exceptions ({denied.role_label} vs. {granted.role_label}). "
+                    "These rules may be compatible; clarify whether the exception applies and confirm the exact rule."
                 ),
                 left_evidence=left_text,
                 right_evidence=right_text,
@@ -411,6 +466,7 @@ def _parse_role_permission(text: str) -> _RolePermission | None:
             resource_head=resource_head,
             has_broad_scope=bool(_BROAD_SCOPE.search(obj_phrase)),
             has_subset_scope=bool(_SUBSET_SCOPE.search(obj_phrase)),
+            has_restricted_scope=bool(_RESTRICTED_SCOPE.search(obj_phrase)),
             is_conditional=is_conditional,
             raw_text=text,
         )
@@ -431,6 +487,7 @@ def _parse_role_permission(text: str) -> _RolePermission | None:
             resource_head=resource_head,
             has_broad_scope=bool(_BROAD_SCOPE.search(obj_phrase)),
             has_subset_scope=bool(_SUBSET_SCOPE.search(obj_phrase)),
+            has_restricted_scope=bool(_RESTRICTED_SCOPE.search(obj_phrase)),
             is_conditional=is_conditional,
             raw_text=text,
         )
@@ -441,6 +498,12 @@ def _canonical_role(raw: str) -> str:
     norm = " ".join(raw.casefold().split())
     if re.search(r"\b(?:super[- ]?)?admins?\b|\badministrators?\b", norm):
         return "administrator"
+    if re.search(r"\b(?:project\s+)?owners?\b", norm):
+        return "owner"
+    if re.search(r"\b(?:(?:project|team)\s+)?leads?\b", norm):
+        return "lead"
+    if re.search(r"\bauthors?\b", norm):
+        return "author"
     if re.search(r"\b(?:regular|standard|end|normal|registered)\s+users?\b|\bmembers?\b", norm):
         return "regular_user"
     if re.search(r"\b(?:customers?|buyers?|shoppers?|clients?)\b", norm):
