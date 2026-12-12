@@ -38,6 +38,7 @@ export default function RequirementFilters({
             <label className="sr-only" htmlFor="requirement-search">Search requirements</label>
             <input
               id="requirement-search"
+              name="requirement_search"
               type="search"
               className="req-search-input"
               value={searchQuery}
@@ -47,33 +48,43 @@ export default function RequirementFilters({
             />
           </div>
           {onCategoryChange && (
-            <select
-              className="req-filter-select"
-              aria-label="Filter by category"
-              value={categoryFilter}
-              onChange={(event) => onCategoryChange(event.target.value)}
-            >
-              <option value="all">All categories</option>
-              {categories.map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
+            <>
+              <label className="sr-only" htmlFor="requirement-category-filter">Filter by category</label>
+              <select
+                id="requirement-category-filter"
+                name="category_filter"
+                className="req-filter-select"
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(event) => onCategoryChange(event.target.value)}
+              >
+                <option value="all">All categories</option>
+                {categories.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </>
           )}
           {onReviewFilterChange && (
-            <select
-              className="req-filter-select"
-              aria-label="Filter by review state"
-              value={reviewFilter}
-              onChange={(event) => onReviewFilterChange(event.target.value)}
-            >
-              <option value="all">All review states</option>
-              <option value="unreviewed">Unreviewed</option>
-              <option value="flagged">Human review flagged</option>
-              <option value="accepted">Accepted</option>
-              <option value="clarification">Clarification needed</option>
-              <option value="rejected">Rejected</option>
-              <option value="edited">Edited wording</option>
-            </select>
+            <>
+              <label className="sr-only" htmlFor="requirement-review-filter">Filter by review state</label>
+              <select
+                id="requirement-review-filter"
+                name="review_filter"
+                className="req-filter-select"
+                aria-label="Filter by review state"
+                value={reviewFilter}
+                onChange={(event) => onReviewFilterChange(event.target.value)}
+              >
+                <option value="all">All review states</option>
+                <option value="unreviewed">Unreviewed</option>
+                <option value="flagged">Human review flagged</option>
+                <option value="accepted">Accepted</option>
+                <option value="clarification">Clarification needed</option>
+                <option value="rejected">Rejected</option>
+                <option value="edited">Edited wording</option>
+              </select>
+            </>
           )}
           {hasActiveFilters && onClearAllFilters && (
             <button type="button" className="reset-brief-link clear-filters-btn" onClick={onClearAllFilters}>

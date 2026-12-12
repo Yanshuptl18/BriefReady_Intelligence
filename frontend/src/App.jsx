@@ -10,7 +10,7 @@ import { useAnalysis } from './hooks/useAnalysis.js'
 export default function App() {
   const {
     request, setRequest, domain, setDomain, isAnalyzing, analysis, sourceRequest, error,
-    runAnalysis, reset, loadExample, loadDemoPreview,
+    runAnalysis, reset, loadExample, loadDemoPreview, exitDemoPreview, hasSnapshotBehindPreview,
     workspaceDraft, setWorkspaceDraft, hasSavedDraft, clearSavedDraft, draftNotice, dismissDraftNotice,
   } = useAnalysis()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -29,10 +29,15 @@ export default function App() {
   }
 
   function handlePreviewDemo() {
-    if (hasLocalBriefChanges && !window.confirm('Discard your local brief edits and load the demonstration sample?')) return
     setHasLocalBriefChanges(false)
     loadDemoPreview()
     window.requestAnimationFrame(() => analysisRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+  }
+
+  function handleExitPreview() {
+    setHasLocalBriefChanges(false)
+    exitDemoPreview()
+    window.requestAnimationFrame(focusRequest)
   }
 
   function handleReset() {
@@ -44,7 +49,7 @@ export default function App() {
 
   function handleClearSavedDraft() {
     if (
-      (hasLocalBriefChanges || analysis || Object.keys(workspaceDraft.requirementReviews || {}).length)
+      (hasLocalBriefChanges || hasSavedDraft || (analysis && !analysis.demo_mode) || Object.keys(workspaceDraft.requirementReviews || {}).length)
       && !window.confirm('Clear your saved browser draft, requirement reviews, and brief edits?')
     ) {
       return
@@ -84,6 +89,8 @@ export default function App() {
             initialDraftState={workspaceDraft}
             onDraftStateChange={setWorkspaceDraft}
             onStartNew={handleReset}
+            onExitPreview={analysis.demo_mode ? handleExitPreview : undefined}
+            hasRealDraftBehindPreview={hasSnapshotBehindPreview}
             onClearSavedDraft={handleClearSavedDraft}
             onRetryAnalysis={handleAnalyze}
             isRetrying={isAnalyzing}

@@ -8,6 +8,7 @@ const EMPTY_WORKSPACE_DRAFT = {
   requirementReviews: {},
   completedIds: [],
   manualBrief: null,
+  manualEditedFields: [],
   hasManualBriefEdits: false,
 }
 
@@ -29,6 +30,7 @@ export function useAnalysis() {
           requirementReviews: initial.draft.requirementReviews || {},
           completedIds: initial.draft.completedIds || [],
           manualBrief: initial.draft.manualBrief || null,
+          manualEditedFields: initial.draft.manualEditedFields || [],
           hasManualBriefEdits: Boolean(initial.draft.hasManualBriefEdits),
         }
       : EMPTY_WORKSPACE_DRAFT
@@ -41,16 +43,24 @@ export function useAnalysis() {
   ))
   const activeRun = useRef(false)
   const runId = useRef(0)
+  const preDemoSnapshot = useRef(null)
+  const [hasSnapshotBehindPreview, setHasSnapshotBehindPreview] = useState(false)
 
-  const hasSavedDraft = Boolean(
-    request.trim()
-    || analysis
-    || Object.keys(workspaceDraft.requirementReviews || {}).length
-    || (workspaceDraft.completedIds && workspaceDraft.completedIds.length)
-    || workspaceDraft.hasManualBriefEdits,
-  )
+  const isPreviewDemo = Boolean(analysis?.demo_mode)
+
+  const hasSavedDraft = isPreviewDemo
+    ? hasSnapshotBehindPreview
+    : Boolean(
+        request.trim()
+        || analysis
+        || Object.keys(workspaceDraft.requirementReviews || {}).length
+        || (workspaceDraft.completedIds && workspaceDraft.completedIds.length)
+        || workspaceDraft.hasManualBriefEdits,
+      )
 
   useEffect(() => {
+    // Never overwrite real localStorage drafts with static demonstration preview data.
+    if (analysis?.demo_mode) return
     saveDraft({
       request,
       domain,
@@ -71,6 +81,13 @@ export function useAnalysis() {
   }
 
   function loadExample() {
+    if (analysis?.demo_mode) {
+      preDemoSnapshot.current = null
+      setHasSnapshotBehindPreview(false)
+      setAnalysis(null)
+      setSourceRequest('')
+      setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
+    }
     setRequest(SAMPLE_REQUEST)
     setDomain(INITIAL_DOMAIN)
     setError('')
@@ -79,6 +96,23 @@ export function useAnalysis() {
   function loadDemoPreview() {
     runId.current += 1
     activeRun.current = false
+    if (!analysis?.demo_mode) {
+      const hadRealWork = Boolean(
+        request.trim()
+        || analysis
+        || Object.keys(workspaceDraft.requirementReviews || {}).length
+        || (workspaceDraft.completedIds && workspaceDraft.completedIds.length)
+        || workspaceDraft.hasManualBriefEdits,
+      )
+      preDemoSnapshot.current = {
+        request,
+        domain,
+        analysis,
+        sourceRequest,
+        workspaceDraft,
+      }
+      setHasSnapshotBehindPreview(hadRealWork)
+    }
     setRequest(SAMPLE_REQUEST)
     setDomain(INITIAL_DOMAIN)
     setIsAnalyzing(false)
@@ -89,9 +123,43 @@ export function useAnalysis() {
     return true
   }
 
+  function exitDemoPreview() {
+    runId.current += 1
+    activeRun.current = false
+    const snapshot = preDemoSnapshot.current || loadDraft().draft
+    preDemoSnapshot.current = null
+    setHasSnapshotBehindPreview(false)
+    setIsAnalyzing(false)
+    setError('')
+    if (snapshot) {
+      setRequest(snapshot.request ?? '')
+      setDomain(snapshot.domain ?? INITIAL_DOMAIN)
+      setAnalysis(snapshot.analysis ?? null)
+      setSourceRequest(snapshot.sourceRequest ?? '')
+      setWorkspaceDraft(
+        snapshot.workspaceDraft || {
+          requirementReviews: snapshot.requirementReviews || {},
+          completedIds: snapshot.completedIds || [],
+          manualBrief: snapshot.manualBrief || null,
+          manualEditedFields: snapshot.manualEditedFields || [],
+          hasManualBriefEdits: Boolean(snapshot.hasManualBriefEdits),
+        },
+      )
+      return true
+    }
+    setRequest('')
+    setDomain(INITIAL_DOMAIN)
+    setAnalysis(null)
+    setSourceRequest('')
+    setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
+    return true
+  }
+
   function reset() {
     runId.current += 1
     activeRun.current = false
+    preDemoSnapshot.current = null
+    setHasSnapshotBehindPreview(false)
     clearDraft()
     setRequest('')
     setDomain(INITIAL_DOMAIN)
@@ -129,6 +197,8 @@ export function useAnalysis() {
     try {
       const result = await analyzeRequest(submittedText, domain)
       if (!activeRun.current || thisRun !== runId.current) return false
+      preDemoSnapshot.current = null
+      setHasSnapshotBehindPreview(false)
       setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
       setAnalysis(result)
       setSourceRequest(submittedText)
@@ -148,7 +218,8 @@ export function useAnalysis() {
 
   return {
     request, setRequest: updateRequest, domain, setDomain: updateDomain,
-    isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample, loadDemoPreview,
+    isAnalyzing, analysis, sourceRequest, error, runAnalysis, reset, loadExample,
+    loadDemoPreview, exitDemoPreview, hasSnapshotBehindPreview,
     workspaceDraft, setWorkspaceDraft, hasSavedDraft, clearSavedDraft,
     draftNotice, dismissDraftNotice: () => setDraftNotice(''),
   }

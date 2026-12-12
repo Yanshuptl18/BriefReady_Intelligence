@@ -1,17 +1,22 @@
-"""End-to-end scope refinement: ID sanitization, context-rich gaps, deduplication, and traceability."""
+"""Consistent scope reconciliation across AI-generated and deterministic outputs."""
 
 from __future__ import annotations
 
 import re
 
-from app.schemas.brief import ProjectBrief, TO_BE_CONFIRMED
+from app.schemas.brief import ProjectBrief
 from app.schemas.deliverable import Deliverable
 from app.schemas.question import ClarificationQuestion, QuestionPriority
 from app.schemas.requirement import Requirement, RequirementCategory, RequirementStatus, VerificationOutcome
 from app.services.scope_output_service import ScopeOutputs
 
 _INTERNAL_ID_PATTERN = re.compile(
-    r"\s*(?:\(\s*)?\b(?:requirement|missing|conflict|deliverable|role|demo-req|demo-q)-\d+(?:-\d+)?\b(?:\s*\))?",
+    r"\s*(?:\[\s*|\(\s*)?(?:(?:under|for|per|ref:?|id:?)\s+)?\b(?:"
+    r"(?:requirement|deliverable|question|demo-req|demo-q|req)-\d+(?:-\d+)?|"
+    r"conflict-[a-z0-9_]+-\d+|"
+    r"missing-(?:budget-range|\d+)|"
+    r"role-\d+"
+    r")\b(?:\s*\]|\s*\))?",
     re.I,
 )
 
@@ -101,43 +106,82 @@ _PRIORITY_RANK = {
     QuestionPriority.MINOR: 1,
 }
 
+_BLOCKING_TOPIC_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bpayment\s+(?:provider|gateway|processor)\b", re.I),
+    re.compile(r"\bauthentication\s+method\b", re.I),
+    re.compile(r"\btarget\s+mobile\s+platform\b|\bandroid\s+or\s+ios\b", re.I),
+    re.compile(r"\bdata\s+source\b", re.I),
+    re.compile(r"\bprediction\s+target\b", re.I),
+    re.compile(r"\bdata\s+privacy\b", re.I),
+    re.compile(r"\bthird[- ]party\s+integration\b", re.I),
+    re.compile(r"\bbackend\s+api\b", re.I),
+)
 
-def sanitize_user_text(value: str) -> str:
-    """Remove internal requirement or question IDs from user-facing strings while keeping readable spacing."""
+_IMPORTANT_TOPIC_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bbudget(?:\s+range)?\b", re.I),
+    re.compile(r"\b(?:target\s+deadline|launch\s+date|timeframe)\b", re.I),
+    re.compile(r"\b(?:model\s+evaluation|evaluation\s+criteria|metric)\b", re.I),
+    re.compile(r"\bhosting\s+and\s+deployment\b", re.I),
+    re.compile(r"\bnotification\s+triggers?\b", re.I),
+    re.compile(r"\boffline\s+sync\b", re.I),
+    re.compile(r"\bdevice\s+permissions?\b", re.I),
+    re.compile(r"\bdata\s+ownership\b", re.I),
+    re.compile(r"\bmodel\s+deployment\s+and\s+monitoring\b", re.I),
+)
+
+_CANONICAL_TOPIC_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("payment provider", re.compile(r"\bpayment\s+(?:provider|gateway|processor|method)\b", re.I)),
+    ("authentication method", re.compile(r"\b(?:authentication|login|sign[- ]in)\s+method\b|\bwhich\s+authentication\b", re.I)),
+    ("budget range", re.compile(r"\bbudget(?:\s+range)?\b", re.I)),
+    ("target deadline", re.compile(r"\b(?:target\s+deadline|launch\s+date|target\s+timeframe|completion\s+date)\b", re.I)),
+    ("mobile platform", re.compile(r"\b(?:target\s+mobile\s+platform|android\s+or\s+ios)\b", re.I)),
+    ("notification", re.compile(r"\bnotification\s+triggers?\b|\bdelivery\s+channels\b", re.I)),
+    ("offline sync", re.compile(r"\boffline\s+sync\b|\bconflict(?:ing)?\s+edits\b", re.I)),
+    ("device permission", re.compile(r"\bdevice\s+permissions?\b", re.I)),
+    ("backend api", re.compile(r"\bbackend\s+api\b", re.I)),
+    ("data source", re.compile(r"\bdata\s+source\b|\bdataset\s+source\b", re.I)),
+    ("data ownership", re.compile(r"\bdata\s+ownership\b|\busage\s+rights\b", re.I)),
+    ("prediction target", re.compile(r"\bprediction\s+target\b", re.I)),
+    ("evaluation", re.compile(r"\b(?:model\s+evaluation|evaluation\s+criteria)\b", re.I)),
+    ("monitoring", re.compile(r"\bmodel\s+deployment\s+and\s+monitoring\b|\bdrift\s+monitoring\b", re.I)),
+    ("privacy", re.compile(r"\bdata\s+privacy\b|\banonymization\b", re.I)),
+    ("hosting", re.compile(r"\bhosting\s+and\s+deployment\b", re.I)),
+    ("third-party", re.compile(r"\bthird[- ]party\s+(?:integration|services)\b", re.I)),
+)
+
+
+def sanitize_user_text(value: str | None) -> str:
+    """Remove internal requirement/question IDs from user-facing text while staying idempotent."""
+    if not value:
+        return ""
     cleaned = _INTERNAL_ID_PATTERN.sub("", value)
+    cleaned = re.sub(r"\(\s*\)|\[\s*\]", "", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     cleaned = re.sub(r"\s+([?,.;:])", r"\1", cleaned)
     return cleaned.strip()
 
 
 def refine_scope_outputs(requirements: list[Requirement], scope: ScopeOutputs) -> ScopeOutputs:
-    """Apply deterministic hygiene, ID scrubbing, deduplication, and gap-to-brief traceability."""
-    if scope.ai_draft_used:
-        cleaned_questions = [
-            q.model_copy(update={
-                "question": sanitize_user_text(q.question),
-                "reason": sanitize_user_text(q.reason),
-            })
-            for q in scope.questions
-        ]
-        return ScopeOutputs(
-            questions=cleaned_questions,
-            deliverables=scope.deliverables,
-            project_brief=scope.project_brief,
-            ai_draft_used=scope.ai_draft_used,
-            fallback_category=scope.fallback_category,
-        )
-
+    """Run unified, idempotent scope reconciliation across AI-generated and deterministic outputs."""
     req_by_id = {item.id: item for item in requirements}
-    questions = _refine_questions(requirements, req_by_id, scope.questions)
+    preserve_ai_wording = scope.ai_draft_used
+
+    questions = _refine_questions(
+        requirements,
+        req_by_id,
+        scope.questions,
+        preserve_ai_wording=preserve_ai_wording,
+    )
     deliverables = _refine_deliverables(req_by_id, scope.deliverables)
-    brief = _reconcile_open_questions_in_brief(scope.project_brief, questions)
+    brief = _reconcile_brief(scope.project_brief, questions)
     return ScopeOutputs(
         questions=questions,
         deliverables=deliverables,
         project_brief=brief,
         ai_draft_used=scope.ai_draft_used,
         fallback_category=scope.fallback_category,
+        partial_fallback=scope.partial_fallback,
+        fallback_details=list(scope.fallback_details),
     )
 
 
@@ -145,34 +189,39 @@ def _refine_questions(
     requirements: list[Requirement],
     req_by_id: dict[str, Requirement],
     questions: list[ClarificationQuestion],
+    *,
+    preserve_ai_wording: bool = False,
 ) -> list[ClarificationQuestion]:
     refined: list[ClarificationQuestion] = []
     covered_req_ids: set[str] = set()
 
     for q in questions:
-        rel = req_by_id.get(q.related_requirement_id)
-        updated = _upgrade_question_from_requirement(q, rel)
+        if q.related_requirement_id not in req_by_id:
+            continue
+        rel = req_by_id[q.related_requirement_id]
+        updated = _reconcile_question(q, rel, preserve_ai_wording=preserve_ai_wording)
         covered_req_ids.add(updated.related_requirement_id)
         refined.append(updated)
 
-    # Ensure every missing-information gap has a contextual question when within budget.
+    # Ensure every missing-information gap has a linked clarification question without inventing features.
     for req in requirements:
         if req.id in covered_req_ids:
             continue
         if req.category is RequirementCategory.MISSING_INFORMATION or req.status is RequirementStatus.MISSING:
+            label = req.title.replace("Missing information:", "").strip() or req.description
             synthetic = ClarificationQuestion(
                 id=f"q-gap-{len(refined) + 1}",
-                question=f"Can you clarify {req.title.replace('Missing information:', '').strip()}?",
+                question=f"Can you clarify {label}?",
                 priority=QuestionPriority.IMPORTANT,
                 related_requirement_id=req.id,
                 reason="This project specification was identified as missing from the request.",
-                expected_clarification=f"Confirmed specification for {req.title.replace('Missing information:', '').strip()}.",
+                expected_clarification=f"Confirmed specification for {label}.",
                 needs_human_review=True,
             )
-            refined.append(_upgrade_question_from_requirement(synthetic, req))
+            refined.append(_reconcile_question(synthetic, req, preserve_ai_wording=False))
             covered_req_ids.add(req.id)
 
-    # Deduplicate near-identical questions, preferring higher priority and specific text.
+    # Deduplicate duplicates safely without merging distinct questions on different details.
     deduped: list[ClarificationQuestion] = []
     by_topic: dict[str, int] = {}
     for item in refined:
@@ -180,10 +229,7 @@ def _refine_questions(
         if key in by_topic:
             existing_idx = by_topic[key]
             existing = deduped[existing_idx]
-            if _PRIORITY_RANK[item.priority] > _PRIORITY_RANK[existing.priority] or (
-                _PRIORITY_RANK[item.priority] == _PRIORITY_RANK[existing.priority]
-                and len(item.question) > len(existing.question)
-            ):
+            if _prefer_question(item, existing):
                 deduped[existing_idx] = item
             continue
         by_topic[key] = len(deduped)
@@ -196,38 +242,69 @@ def _refine_questions(
     ]
 
 
-def _upgrade_question_from_requirement(
+def _prefer_question(candidate: ClarificationQuestion, current: ClarificationQuestion) -> bool:
+    if _PRIORITY_RANK[candidate.priority] != _PRIORITY_RANK[current.priority]:
+        return _PRIORITY_RANK[candidate.priority] > _PRIORITY_RANK[current.priority]
+    return len(candidate.question) > len(current.question)
+
+
+def _reconcile_question(
     question: ClarificationQuestion,
     requirement: Requirement | None,
+    *,
+    preserve_ai_wording: bool = False,
 ) -> ClarificationQuestion:
     q_text = sanitize_user_text(question.question)
-    reason = sanitize_user_text(question.reason)
+    reason = sanitize_user_text(question.reason) if question.reason is not None else None
     priority = question.priority
-    expected = question.expected_clarification
+    expected = (
+        sanitize_user_text(question.expected_clarification)
+        if question.expected_clarification is not None
+        else None
+    )
 
     if requirement is not None:
         haystack = f"{requirement.title} {requirement.description} {q_text}"
-        generic_question = "details for" in q_text.casefold() or "clarify missing information" in q_text.casefold() or "provide specifics" in q_text.casefold()
+        generic_question = (
+            "details for" in q_text.casefold()
+            or "clarify missing information" in q_text.casefold()
+            or "provide specifics" in q_text.casefold()
+            or q_text.casefold().startswith("can you clarify ")
+        )
         for pattern, rich_q, rich_priority, rich_reason, rich_expected in _SPECIFIC_GAP_TEMPLATES:
             if pattern.search(haystack):
-                if generic_question or requirement.category is RequirementCategory.MISSING_INFORMATION:
+                if generic_question or not preserve_ai_wording:
                     q_text = rich_q
-                    priority = rich_priority
                     reason = rich_reason
                     expected = rich_expected
+                if _PRIORITY_RANK[rich_priority] > _PRIORITY_RANK[priority]:
+                    priority = rich_priority
                 break
-
-    if requirement and requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
-        priority = QuestionPriority.BLOCKING
+        priority = _aligned_priority(haystack, requirement, priority)
 
     return question.model_copy(
         update={
             "question": q_text,
             "reason": reason,
             "priority": priority,
-            "expected_clarification": sanitize_user_text(expected),
+            "expected_clarification": expected,
         }
     )
+
+
+def _aligned_priority(
+    haystack: str,
+    requirement: Requirement,
+    current: QuestionPriority,
+) -> QuestionPriority:
+    if requirement.verification_outcome is VerificationOutcome.CONTRADICTED:
+        return QuestionPriority.BLOCKING
+    if any(pattern.search(haystack) for pattern in _BLOCKING_TOPIC_PATTERNS):
+        return QuestionPriority.BLOCKING
+    if any(pattern.search(haystack) for pattern in _IMPORTANT_TOPIC_PATTERNS):
+        if _PRIORITY_RANK[current] < _PRIORITY_RANK[QuestionPriority.IMPORTANT]:
+            return QuestionPriority.IMPORTANT
+    return current
 
 
 def _refine_deliverables(
@@ -235,14 +312,22 @@ def _refine_deliverables(
     deliverables: list[Deliverable],
 ) -> list[Deliverable]:
     refined: list[Deliverable] = []
+    seen: set[str] = set()
     for item in deliverables:
         valid_ids = [rid for rid in item.related_requirement_ids if rid in req_by_id]
         if not valid_ids:
             continue
+        clean_title = sanitize_user_text(item.title)
+        if not clean_title:
+            continue
+        dedupe_key = f"{clean_title.casefold()}::{','.join(valid_ids)}"
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
         refined.append(
             item.model_copy(
                 update={
-                    "title": sanitize_user_text(item.title),
+                    "title": clean_title,
                     "description": sanitize_user_text(item.description) if item.description else None,
                     "related_requirement_ids": valid_ids,
                 }
@@ -251,42 +336,46 @@ def _refine_deliverables(
     return refined
 
 
-def _reconcile_open_questions_in_brief(
+def _reconcile_brief(
     brief: ProjectBrief,
     questions: list[ClarificationQuestion],
 ) -> ProjectBrief:
-    if not questions:
-        return brief
-    lines = [
-        f"- [{q.priority.value.capitalize()}] {q.question}"
-        for q in questions
-    ]
-    return brief.model_copy(update={"open_questions": "\n".join(lines)}) if lines else brief
+    updates: dict[str, str] = {}
+    for field in (
+        "project_overview",
+        "objectives",
+        "functional_requirements",
+        "non_functional_requirements",
+        "user_roles_responsibilities",
+        "technical_considerations",
+        "deliverables",
+        "timeline",
+        "budget",
+        "assumptions",
+    ):
+        value = getattr(brief, field)
+        cleaned = sanitize_user_text(value) if value else value
+        if cleaned != value:
+            updates[field] = cleaned
+
+    if questions:
+        updates["open_questions"] = "\n".join(
+            f"- [{q.priority.value.capitalize()}] {q.question}"
+            for q in questions
+        )
+    elif not brief.open_questions or brief.open_questions.strip() == "":
+        updates["open_questions"] = "No unresolved questions were generated."
+    elif _INTERNAL_ID_PATTERN.search(brief.open_questions):
+        updates["open_questions"] = sanitize_user_text(brief.open_questions)
+
+    return brief.model_copy(update=updates) if updates else brief
 
 
 def _question_topic_key(question_text: str, requirement: Requirement | None) -> str:
-    text = f"{question_text} {requirement.title if requirement else ''}".casefold()
-    for token in (
-        "payment provider",
-        "authentication method",
-        "budget range",
-        "target deadline",
-        "launch date",
-        "mobile platform",
-        "notification",
-        "offline sync",
-        "device permission",
-        "backend api",
-        "data source",
-        "data ownership",
-        "prediction target",
-        "evaluation",
-        "monitoring",
-        "privacy",
-        "hosting",
-        "third-party",
-    ):
-        if token in text:
-            return token
+    combined = f"{question_text} {requirement.title if requirement else ''}".casefold()
+    for canonical, pattern in _CANONICAL_TOPIC_RULES:
+        if pattern.search(combined):
+            return f"topic:{canonical}"
     words = re.findall(r"[a-z]{4,}", question_text.casefold())
-    return " ".join(sorted(set(words[:5])))
+    req_ref = requirement.id if requirement is not None else ""
+    return f"req:{req_ref}::" + " ".join(sorted(set(words)))

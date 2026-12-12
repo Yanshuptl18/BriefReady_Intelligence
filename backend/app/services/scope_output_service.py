@@ -1,7 +1,7 @@
 """Coordinate deterministic scope generation with an optional grounded AI draft."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.providers.base import ProviderFailure, TextGenerator
 from app.schemas.brief import ProjectBrief
@@ -12,29 +12,11 @@ from app.services.deliverable_generation_service import generate_deliverables
 from app.services.project_brief_service import build_project_brief
 from app.services.question_generation_service import generate_questions, sanitize_user_question_text
 from app.services.scope_generation_service import generate_scope_draft
-
-_WORD = re.compile(r"[a-z0-9]+(?:['-][a-z0-9]+)?", re.I)
-_INTERNAL_ID_TOKEN = re.compile(r"^(?:requirement|missing|deliverable|conflict|question|req)-[a-z0-9-]+$", re.I)
-_COMMON_WORDS = {
-    "the", "and", "for", "with", "from", "that", "this", "what", "which", "would",
-    "could", "should", "will", "can", "are", "was", "were", "into", "your", "our",
-    "client", "project", "requirement", "confirmed", "unclear", "missing", "supported",
-    "source", "scope", "based", "include", "included", "provide", "create", "build",
-    "develop", "implement", "deliver", "delivered", "to", "be", "of", "in", "on", "a",
-    "an", "is", "it", "as", "or", "by", "at", "not", "no", "needs", "needed",
-    "need", "support", "supporting", "confirm", "confirmation", "clarify", "clarification",
-    "pending", "review", "detail", "details", "spec", "specification", "specifications",
-    "module", "feature", "features", "system", "capability", "overview", "objective",
-    "objectives", "goal", "goals", "setup", "workflow", "policy", "criteria", "target",
-    "select", "selected", "selection", "option", "options", "unknown", "unresolved",
-    "undecided", "stated", "provided", "requested", "must", "have", "has", "may",
-    "per", "via", "about", "only", "all", "any", "both", "each", "user", "users",
-    "team", "application", "app", "website", "site", "web", "agree", "agreed", "within",
-    "configure", "configured", "configuration", "enable", "enabled", "allow", "manage",
-    "management", "ensure", "handle", "process", "processing", "access", "page", "pages",
-    "portal", "data", "information", "item", "items", "capability", "capabilities",
-    "needed", "mode", "state", "display", "show", "store",
-}
+from app.services.scope_grounding_service import (
+    find_unsupported_high_risk_claim,
+    shares_topic_with_requirement,
+    text_is_grounded,
+)
 
 
 @dataclass
@@ -44,6 +26,8 @@ class ScopeOutputs:
     project_brief: ProjectBrief
     ai_draft_used: bool = False
     fallback_category: str | None = None
+    partial_fallback: bool = False
+    fallback_details: list[str] = field(default_factory=list)
 
 
 def generate_scope_outputs(
@@ -66,17 +50,29 @@ def generate_scope_outputs(
             generator, requirements, max_output_tokens=max_output_tokens
         )
         _validate_draft_references(draft, requirements)
-        next_questions = _apply_question_drafts(questions, draft.questions, requirements)
-        next_deliverables = _apply_deliverable_drafts(deliverables, draft.deliverables, requirements)
-        next_brief = _apply_brief_draft(brief, draft.project_brief, requirements)
-        result.questions = next_questions
-        result.deliverables = next_deliverables
-        result.project_brief = next_brief
-        result.ai_draft_used = (
-            result.questions != questions
-            or result.deliverables != deliverables
-            or result.project_brief != brief
+        _validate_draft_quotes(draft, requirements)
+        next_questions, accepted_q, q_fallbacks = _apply_question_drafts(
+            questions, draft.questions, requirements, original_text=original_text
         )
+        next_deliverables, accepted_d, d_fallbacks = _apply_deliverable_drafts(
+            deliverables, draft.deliverables, requirements, original_text=original_text
+        )
+        next_brief, accepted_b, b_fallbacks = _apply_brief_draft(
+            brief, draft.project_brief, requirements, original_text=original_text
+        )
+        partial_reasons = [*q_fallbacks, *d_fallbacks, *b_fallbacks]
+        any_accepted = bool(accepted_q or accepted_d or accepted_b)
+        if partial_reasons and not any_accepted:
+            raise ValueError("all generated scope items failed grounding validation")
+        if any_accepted:
+            result.questions = next_questions
+            result.deliverables = next_deliverables
+            result.project_brief = next_brief
+            result.ai_draft_used = True
+        if partial_reasons:
+            result.partial_fallback = True
+            result.fallback_category = "partial_scope_fallback"
+            result.fallback_details = partial_reasons
     except ProviderFailure as exc:
         result.fallback_category = exc.category
     except ValueError:
@@ -87,9 +83,10 @@ def generate_scope_outputs(
     return result
 
 
-def _apply_question_drafts(local, drafts, requirements):
+def _apply_question_drafts(local, drafts, requirements, *, original_text: str = ""):
     by_id = {item.id: item for item in requirements}
     candidates = {}
+    fallbacks: list[str] = []
     for draft in drafts:
         requirement = by_id.get(draft.related_requirement_id)
         if requirement is None or not _is_open(requirement):
@@ -97,42 +94,53 @@ def _apply_question_drafts(local, drafts, requirements):
         question = sanitize_user_question_text(" ".join(draft.question.split()))
         if not question.endswith("?") and question.count("?") == 0:
             question = f"{question.rstrip('.!')}?"
-        if question.count("?") != 1 or not _shares_topic(question, requirement):
-            raise ValueError("scope question is not grounded in its requirement")
+        if (
+            question.count("?") != 1
+            or find_unsupported_high_risk_claim(question, [requirement], original_text=original_text) is not None
+            or not shares_topic_with_requirement(question, requirement)
+        ):
+            fallbacks.append(f"question:{requirement.id}")
+            continue
         candidates.setdefault(requirement.id, question)
     output = []
     seen = set()
+    accepted = 0
     for question in local:
-        text = candidates.get(question.related_requirement_id, question.question)
+        draft_text = candidates.get(question.related_requirement_id)
+        text = draft_text if draft_text is not None else question.question
+        if draft_text is not None and draft_text != question.question:
+            accepted += 1
         key = " ".join(text.casefold().split())
         if key in seen:
             continue
         seen.add(key)
         output.append(question.model_copy(update={"question": text}))
-    return output
+    return output, accepted, fallbacks
 
 
-def _apply_deliverable_drafts(local, drafts, requirements):
+def _apply_deliverable_drafts(local, drafts, requirements, *, original_text: str = ""):
     by_id = {item.id: item for item in requirements}
     eligible_by_ref = {item.related_requirement_ids[0]: item for item in local if len(item.related_requirement_ids) == 1}
     replacements = {}
     grouped = {}
+    fallbacks: list[str] = []
     for draft in drafts:
         refs = draft.related_requirement_ids
         selected = [by_id[ref] for ref in refs]
         if any(not _deliverable_allowed(item) for item in selected):
             raise ValueError("scope deliverable references an unsupported requirement")
-        if draft.evidence_quote and not any(
-            _normalize_phrase(draft.evidence_quote) == _normalize_phrase(item.evidence_quote or "")
-            for item in selected
-        ):
-            raise ValueError("scope deliverable quote is not supported by its requirements")
         clean_title = sanitize_user_question_text(draft.title)
         clean_description = sanitize_user_question_text(draft.description) if draft.description else None
-        if not clean_title or not _text_uses_only_requirement_terms(clean_title, selected):
-            raise ValueError("scope deliverable title is not grounded in its requirements")
-        if clean_description and not _text_uses_only_requirement_terms(clean_description, selected):
-            raise ValueError("scope deliverable description is not grounded in its requirements")
+        if (
+            not clean_title
+            or not text_is_grounded(clean_title, selected, original_text=original_text)
+            or (
+                clean_description
+                and not text_is_grounded(clean_description, selected, original_text=original_text)
+            )
+        ):
+            fallbacks.append(f"deliverable:{'+'.join(refs)}")
+            continue
         if any(ref not in eligible_by_ref for ref in refs):
             continue
         cleaned_draft = draft.model_copy(update={"title": clean_title, "description": clean_description})
@@ -144,6 +152,7 @@ def _apply_deliverable_drafts(local, drafts, requirements):
     output = []
     seen = set()
     consumed = set()
+    accepted = 0
     for item in local:
         ref = item.related_requirement_ids[0] if len(item.related_requirement_ids) == 1 else None
         if ref in consumed:
@@ -155,6 +164,7 @@ def _apply_deliverable_drafts(local, drafts, requirements):
             key = " ".join(draft.title.casefold().split())
             if key not in seen:
                 seen.add(key)
+                accepted += 1
                 statuses = {entry.source_status for entry in source_items}
                 outcomes = {entry.verification_outcome for entry in source_items}
                 output.append(item.model_copy(update={
@@ -178,15 +188,17 @@ def _apply_deliverable_drafts(local, drafts, requirements):
             continue
         seen.add(key)
         if draft:
+            accepted += 1
             item = item.model_copy(update={"title": title, "description": draft.description or item.description})
         # Progress is user-controlled; generated output can never mark work complete.
         output.append(item.model_copy(update={"completed": False}))
-    return output
+    return output, accepted, fallbacks
 
 
-def _apply_brief_draft(local, draft, requirements):
+def _apply_brief_draft(local, draft, requirements, *, original_text: str = ""):
     by_id = {item.id: item for item in requirements}
     updates = {}
+    fallbacks: list[str] = []
     for field in ("project_overview", "objectives"):
         text = sanitize_user_question_text(getattr(draft, field).strip())
         refs = (
@@ -197,19 +209,32 @@ def _apply_brief_draft(local, draft, requirements):
         selected = [by_id[ref] for ref in refs]
         if not text:
             continue
-        if text != getattr(local, field) and not selected:
-            continue
         if not selected:
             continue
         supported_selected = [item for item in selected if _is_supported(item)]
         if len(supported_selected) != len(selected):
             continue
         trusted_pool = [item for item in requirements if _is_supported(item)] or selected
-        if not _text_uses_only_requirement_terms(text, trusted_pool):
-            raise ValueError("scope brief text is not grounded in its requirements")
+        if not text_is_grounded(text, selected, trusted_pool=trusted_pool, original_text=original_text):
+            fallbacks.append(f"brief:{field}")
+            continue
         updates[field] = text
     # Timeline/budget must remain To be confirmed unless a directly verified fact exists.
-    return local.model_copy(update=updates)
+    return local.model_copy(update=updates), len(updates), fallbacks
+
+
+def _validate_draft_quotes(draft, requirements):
+    """Reject drafts with fabricated deliverable evidence_quote integrity violations."""
+    by_id = {item.id: item for item in requirements}
+    for deliverable in draft.deliverables:
+        if not deliverable.evidence_quote:
+            continue
+        selected = [by_id[ref] for ref in deliverable.related_requirement_ids]
+        if not any(
+            _normalize_phrase(deliverable.evidence_quote) == _normalize_phrase(item.evidence_quote or "")
+            for item in selected
+        ):
+            raise ValueError("scope deliverable quote is not supported by its requirements")
 
 
 def _validate_draft_references(draft, requirements):
@@ -241,49 +266,6 @@ def _is_open(requirement: Requirement) -> bool:
 
 def _deliverable_allowed(requirement: Requirement) -> bool:
     return requirement.verification_outcome is not VerificationOutcome.CONTRADICTED
-
-
-def _shares_topic(text: str, requirement: Requirement) -> bool:
-    question_words = {_stem(word) for word in _WORD.findall(text) if len(word) > 3}
-    requirement_words = {
-        _stem(word)
-        for word in _WORD.findall(" ".join((requirement.title, requirement.description, requirement.evidence_quote or "")))
-        if len(word) > 3 and word.casefold() not in _COMMON_WORDS
-    }
-    return bool(question_words & requirement_words) or any(
-        marker in text.casefold() and marker in " ".join((requirement.title, requirement.description)).casefold()
-        for marker in ("deadline", "budget", "provider", "date", "platform", "access", "payment", "load", "fast")
-    )
-
-
-def _text_uses_only_requirement_terms(text: str, requirements: list[Requirement]) -> bool:
-    words = {
-        word.casefold()
-        for word in _WORD.findall(text)
-        if len(word) >= 3 and not _INTERNAL_ID_TOKEN.match(word)
-    }
-    allowed_words = {
-        word.casefold()
-        for item in requirements
-        for word in _WORD.findall(" ".join((item.title, item.description, item.evidence_quote or "")))
-    }
-    allowed_stems = {_stem(word) for word in allowed_words if len(word) >= 3}
-    unsupported = {
-        word
-        for word in words
-        if word not in allowed_words
-        and _stem(word) not in allowed_stems
-        and word not in _COMMON_WORDS
-    }
-    return not unsupported
-
-
-def _stem(word: str) -> str:
-    lowered = word.casefold()
-    for suffix in ("ings", "ing", "ied", "ies", "ed", "es", "er", "ly", "s"):
-        if len(lowered) > len(suffix) + 3 and lowered.endswith(suffix):
-            return lowered[:-len(suffix)] + ("y" if suffix in {"ied", "ies"} else "")
-    return lowered
 
 
 def _normalize_phrase(value: str) -> str:

@@ -216,7 +216,15 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
                     if scope.ai_draft_used
                     else " Questions, checklist, and brief use conservative deterministic generation from the verified requirements."
                 )
-                if scope.fallback_category:
+                if scope.partial_fallback:
+                    response.mode_warning = _append_warning(
+                        response.mode_warning,
+                        "One or more AI-generated scope items could not be validated and fell back to deterministic items; verified AI items were preserved.",
+                    )
+                    response.summary = (response.summary or "") + (
+                        " Partial scope fallback replaced ungrounded items with deterministic templates."
+                    )
+                elif scope.fallback_category:
                     response.mode_warning = _append_warning(
                         response.mode_warning,
                         "Scope generation could not be validated; grounded local questions, checklist, and brief were used.",

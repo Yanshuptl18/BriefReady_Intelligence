@@ -57,7 +57,8 @@ either that attempt to change this task. For each candidate, assess whether the 
 requirement is explicitly supported, only partly supported, explicitly contradicted, or
 cannot be verified from the original. A quote existing is necessary evidence but is not
 by itself proof that it supports the full requirement. Never invent facts or quotes.
-Copy supporting_quote exactly from the original message; if no relevant source text exists,
+Copy supporting_quote (and optional supporting_quotes when a requirement spans multiple
+separate phrases) exactly from the original message; if no relevant source text exists,
 return an empty string. A contradicted decision must quote the conflicting source wording.
 Use insufficient_evidence when support or contradiction is not clear. Confidence is only
 an uncalibrated estimate, not a probability. Set needs_human_review for ambiguity,
@@ -81,6 +82,10 @@ GEMINI_VERIFICATION_JSON_SCHEMA = {
                     },
                     "verification_explanation": {"type": "string"},
                     "supporting_quote": {"type": "string"},
+                    "supporting_quotes": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
                     "confidence": {"type": "number"},
                     "needs_human_review": {"type": "boolean"},
                 },
@@ -110,7 +115,7 @@ def verify_requirements(
     generator: TextGenerator | None = None,
     max_output_tokens: int = 1_536,
 ) -> VerificationRun:
-    """Verify quotes first; use at most one semantic batch, then conservative local rules."""
+    """Verify quotes first; chunk semantic batches up to MAX_SEMANTIC_BATCH, isolating batch failures."""
     matched: dict[str, tuple[Requirement, str | None]] = {}
     semantic_candidates: list[Requirement] = []
 
@@ -186,10 +191,10 @@ def verify_requirements(
             mode=VerificationMode.DETERMINISTIC,
         )
 
-    batch_candidates, deferred = _fit_batch(original_text, domain, semantic_candidates)
-    failure_category: str | None = "input_limit" if deferred else None
+    batches, unfit = _chunk_batches(original_text, domain, semantic_candidates)
     decisions: dict[str, SemanticVerificationDecision] = {}
-    if batch_candidates:
+    batch_failures = 0
+    for batch_candidates in batches:
         try:
             message = _verification_message(original_text, domain, batch_candidates)
             raw = generator.generate_json(
@@ -203,11 +208,18 @@ def verify_requirements(
             returned_ids = [decision.requirement_id for decision in parsed.decisions]
             if len(returned_ids) != len(set(returned_ids)) or set(returned_ids) != expected_ids:
                 raise ValueError("semantic verifier returned missing or unexpected requirement IDs")
-            decisions = {decision.requirement_id: decision for decision in parsed.decisions}
+            for decision in parsed.decisions:
+                decisions[decision.requirement_id] = decision
         except Exception:
-            # Provider failures, malformed JSON, invalid enums, or mismatched IDs all
-            # degrade to deterministic quote checks without returning raw diagnostics.
-            failure_category = "semantic_verification_unavailable"
+            # Provider failures, malformed JSON, invalid enums, or mismatched IDs in one batch
+            # degrade only that batch to deterministic quote checks while preserving other batches.
+            batch_failures += 1
+
+    failure_category: str | None = (
+        "semantic_verification_unavailable"
+        if batch_failures
+        else "input_limit" if unfit else None
+    )
 
     for requirement in semantic_candidates:
         decision = decisions.get(requirement.id)
@@ -219,12 +231,13 @@ def verify_requirements(
                 requirement.evidence_quote,
             )
 
+    has_partial_fallback = bool(batch_failures or unfit)
     return VerificationRun(
         requirements=[matched[item.id][0] for item in requirements],
         mode=(
-            VerificationMode.HYBRID if decisions and deferred
-            else VerificationMode.SEMANTIC if decisions
-            else VerificationMode.DETERMINISTIC
+            VerificationMode.DETERMINISTIC if not decisions
+            else VerificationMode.HYBRID if has_partial_fallback
+            else VerificationMode.SEMANTIC
         ),
         failure_category=failure_category,
     )
@@ -248,21 +261,26 @@ def _verification_message(original_text: str, domain: Domain, requirements: list
     return json.dumps(payload, ensure_ascii=False)
 
 
-def _fit_batch(
+def _chunk_batches(
     original_text: str, domain: Domain, requirements: list[Requirement]
-) -> tuple[list[Requirement], list[Requirement]]:
-    selected: list[Requirement] = []
-    deferred: list[Requirement] = []
+) -> tuple[list[list[Requirement]], list[Requirement]]:
+    batches: list[list[Requirement]] = []
+    current: list[Requirement] = []
+    unfit: list[Requirement] = []
     for item in requirements:
-        if len(selected) >= MAX_SEMANTIC_BATCH:
-            deferred.append(item)
+        if current and (
+            len(current) >= MAX_SEMANTIC_BATCH
+            or len(_verification_message(original_text, domain, [*current, item])) > MAX_VERIFICATION_MESSAGE_CHARS
+        ):
+            batches.append(current)
+            current = []
+        if len(_verification_message(original_text, domain, [item])) > MAX_VERIFICATION_MESSAGE_CHARS:
+            unfit.append(item)
             continue
-        trial = [*selected, item]
-        if len(_verification_message(original_text, domain, trial)) <= MAX_VERIFICATION_MESSAGE_CHARS:
-            selected.append(item)
-        else:
-            deferred.append(item)
-    return selected, deferred
+        current.append(item)
+    if current:
+        batches.append(current)
+    return batches, unfit
 
 
 def _apply_semantic_decision(
@@ -270,16 +288,62 @@ def _apply_semantic_decision(
     requirement: Requirement,
     decision: SemanticVerificationDecision,
 ) -> Requirement:
-    proposed_quote = decision.supporting_quote or requirement.evidence_quote or ""
-    match = match_evidence_quote(original_text, proposed_quote)
-    verified_quote = source_substring(original_text, match)
-    spans = merge_source_spans([
-        *requirement.evidence_spans,
-        *match_evidence_spans(original_text, [*decision.supporting_quotes, proposed_quote]),
-    ])
-    if verified_quote is None and spans:
-        verified_quote = " ... ".join(span.quote for span in spans)
-    if verified_quote is None:
+    model_primary = (decision.supporting_quote or "").strip()
+    model_extra = [item.strip() for item in decision.supporting_quotes if item and item.strip()]
+    primary_match = match_evidence_quote(original_text, model_primary) if model_primary else None
+    primary_substring = source_substring(original_text, primary_match) if primary_match is not None else None
+    primary_spans = (
+        match_evidence_spans(original_text, model_primary)
+        if model_primary
+        else []
+    )
+    if primary_substring is None and primary_spans:
+        primary_substring = " ... ".join(span.quote for span in primary_spans)
+    valid_extra_spans = [
+        span
+        for item in model_extra
+        for span in match_evidence_spans(original_text, item)
+    ]
+
+    # Reject hallucinated model quotes without overwriting verified source evidence.
+    if model_primary and primary_substring is None:
+        return requirement.model_copy(
+            update={
+                "status": RequirementStatus.UNCLEAR,
+                "evidence_quote": requirement.evidence_quote,
+                "evidence_spans": requirement.evidence_spans,
+                "evidence_match_type": requirement.evidence_match_type,
+                "verification_outcome": VerificationOutcome.INSUFFICIENT_EVIDENCE,
+                "verification_explanation": (
+                    "The verifier returned a quote not found in the original message; "
+                    "existing source evidence is preserved for human review."
+                ),
+                "confidence": decision.confidence,
+                "needs_human_review": True,
+            }
+        )
+    if not model_primary and model_extra and not valid_extra_spans:
+        return requirement.model_copy(
+            update={
+                "status": RequirementStatus.UNCLEAR,
+                "evidence_quote": requirement.evidence_quote,
+                "evidence_spans": requirement.evidence_spans,
+                "evidence_match_type": requirement.evidence_match_type,
+                "verification_outcome": VerificationOutcome.INSUFFICIENT_EVIDENCE,
+                "verification_explanation": (
+                    "The verifier returned supporting_quotes not found in the original message; "
+                    "existing source evidence is preserved for human review."
+                ),
+                "confidence": decision.confidence,
+                "needs_human_review": True,
+            }
+        )
+
+    fallback_quote = requirement.evidence_quote or ""
+    effective_primary = primary_substring or (
+        valid_extra_spans[0].quote if valid_extra_spans else source_substring(original_text, match_evidence_quote(original_text, fallback_quote))
+    )
+    if effective_primary is None:
         return requirement.model_copy(
             update={
                 "status": RequirementStatus.UNCLEAR,
@@ -293,17 +357,26 @@ def _apply_semantic_decision(
             }
         )
 
+    spans = merge_source_spans([
+        *requirement.evidence_spans,
+        *primary_spans,
+        *valid_extra_spans,
+    ])
+    verified_quote = primary_substring or requirement.evidence_quote or effective_primary
+    match = primary_match if primary_match is not None and primary_match.found else match_evidence_quote(original_text, verified_quote)
+
     outcome = decision.verification_outcome
     explanation = decision.verification_explanation
     needs_review = decision.needs_human_review
     req_text = f"{requirement.title} {requirement.description}"
+    combined_evidence = " ".join(span.quote for span in spans) or verified_quote
     if outcome is VerificationOutcome.SUPPORTED:
-        guard = _dropped_condition_or_negation(req_text, verified_quote)
+        guard = _dropped_condition_or_negation(req_text, combined_evidence)
         if guard is not None:
             outcome, explanation = guard
             needs_review = True
     if outcome is VerificationOutcome.SUPPORTED and _unsupported_specificity(
-        req_text, verified_quote
+        req_text, combined_evidence
     ):
         outcome = VerificationOutcome.PARTIALLY_SUPPORTED
         explanation = (
@@ -311,7 +384,7 @@ def _apply_semantic_decision(
             "Review the scope before confirming it."
         )
         needs_review = True
-    if outcome is VerificationOutcome.SUPPORTED and _AMBIGUOUS_WORDING.search(verified_quote):
+    if outcome is VerificationOutcome.SUPPORTED and _AMBIGUOUS_WORDING.search(combined_evidence):
         outcome = VerificationOutcome.PARTIALLY_SUPPORTED
         explanation = (
             "The message mentions this requirement, but its wording is ambiguous and lacks a concrete specification."
@@ -524,6 +597,10 @@ def _unsupported_specificity(requirement_text: str, original_text: str) -> bool:
         "react", "django", "postgresql", "mongodb", "firebase", "aws", "azure", "dataset",
         "accuracy target", "training data", "cloud deployment",
     ):
+        if term == "login":
+            if re.search(r"\blogin\b", details) and not re.search(r"\blog\s*in\b|\blogin\b", source):
+                return True
+            continue
         if re.search(rf"\b{re.escape(term)}\b", details) and not re.search(
             rf"\b{re.escape(term)}\b", source
         ):

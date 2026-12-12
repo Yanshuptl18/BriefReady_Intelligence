@@ -41,6 +41,9 @@ export function loadDraft() {
           ? parsed.completedIds.filter((id) => typeof id === 'string')
           : [],
         manualBrief: parsed.manualBrief && typeof parsed.manualBrief === 'object' ? parsed.manualBrief : null,
+        manualEditedFields: Array.isArray(parsed.manualEditedFields)
+          ? parsed.manualEditedFields.filter((field) => typeof field === 'string')
+          : [],
         hasManualBriefEdits: Boolean(parsed.hasManualBriefEdits && parsed.manualBrief),
       },
       recoveredFromCorruption: false,
@@ -79,6 +82,7 @@ export function saveDraft(state) {
       requirementReviews: state.requirementReviews && typeof state.requirementReviews === 'object' ? state.requirementReviews : {},
       completedIds: Array.isArray(state.completedIds) ? state.completedIds : [],
       manualBrief: state.hasManualBriefEdits && state.manualBrief ? state.manualBrief : null,
+      manualEditedFields: Array.isArray(state.manualEditedFields) ? state.manualEditedFields : [],
       hasManualBriefEdits: Boolean(state.hasManualBriefEdits && state.manualBrief),
     }
     window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(safePayload))

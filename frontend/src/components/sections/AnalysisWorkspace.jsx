@@ -5,7 +5,8 @@ import RequirementList from '../requirements/RequirementList.jsx'
 import ClarificationQuestions from '../questions/ClarificationQuestions.jsx'
 import DeliverablesChecklist from '../checklist/DeliverablesChecklist.jsx'
 import ProjectBrief from '../brief/ProjectBrief.jsx'
-import { applyReviewsToBrief, summarizeReviews } from '../../utils/requirementReview.js'
+import { applyReviewsToBrief, mergeBriefFields, summarizeReviews } from '../../utils/requirementReview.js'
+import { BRIEF_FIELDS } from '../../utils/formatBrief.js'
 
 const domainNames = {
   web_development: 'Web Development',
@@ -80,6 +81,8 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
   initialDraftState = null,
   onDraftStateChange,
   onStartNew,
+  onExitPreview,
+  hasRealDraftBehindPreview = false,
   onClearSavedDraft,
   onRetryAnalysis,
   isRetrying = false,
@@ -90,18 +93,28 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
   const [requirementReviews, setRequirementReviews] = useState(() => initialDraftState?.requirementReviews || {})
   const [highlightedTarget, setHighlightedTarget] = useState(null)
   const [manualBrief, setManualBrief] = useState(() => initialDraftState?.manualBrief || null)
-  const [hasManualBriefEdits, setHasManualBriefEdits] = useState(() => (
-    Boolean(initialDraftState?.hasManualBriefEdits && initialDraftState?.manualBrief)
-  ))
+  const [manualEditedFields, setManualEditedFields] = useState(() => {
+    if (Array.isArray(initialDraftState?.manualEditedFields) && initialDraftState.manualEditedFields.length) {
+      return initialDraftState.manualEditedFields
+    }
+    if (initialDraftState?.hasManualBriefEdits && initialDraftState?.manualBrief) {
+      return BRIEF_FIELDS
+        .map(({ key }) => key)
+        .filter((key) => initialDraftState.manualBrief[key] !== analysis.project_brief?.[key])
+    }
+    return []
+  })
+  const hasManualBriefEdits = manualEditedFields.length > 0
 
   useEffect(() => {
     onDraftStateChange?.({
       requirementReviews,
       completedIds: Array.from(completed),
       manualBrief,
+      manualEditedFields,
       hasManualBriefEdits,
     })
-  }, [requirementReviews, completed, manualBrief, hasManualBriefEdits, onDraftStateChange])
+  }, [requirementReviews, completed, manualBrief, manualEditedFields, hasManualBriefEdits, onDraftStateChange])
 
   const reviewedBrief = useMemo(
     () => applyReviewsToBrief(
@@ -118,7 +131,10 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
     [analysis.requirements, requirementReviews],
   )
 
-  const activeBrief = hasManualBriefEdits && manualBrief ? manualBrief : reviewedBrief
+  const activeBrief = useMemo(
+    () => mergeBriefFields(reviewedBrief, manualBrief, manualEditedFields),
+    [reviewedBrief, manualBrief, manualEditedFields],
+  )
   const confirmedCount = analysis.requirements.filter((item) => item.status === 'confirmed').length
   const unclearCount = analysis.requirements.filter((item) => item.status === 'unclear').length
   const missingCount = analysis.requirements.filter((item) => item.status === 'missing').length
@@ -145,23 +161,45 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
   function saveBrief(nextBrief, isReset = false) {
     if (isReset) {
       setManualBrief(null)
-      setHasManualBriefEdits(false)
+      setManualEditedFields([])
       return
     }
+    const nextLocked = BRIEF_FIELDS
+      .map(({ key }) => key)
+      .filter((key) => nextBrief[key] !== reviewedBrief[key])
     setManualBrief({ ...nextBrief })
-    setHasManualBriefEdits(true)
+    setManualEditedFields(nextLocked)
   }
 
   function applyReviewsIntoManualBrief() {
-    setManualBrief(null)
-    setHasManualBriefEdits(false)
+    // Only unlock fields whose manual values collide with review-synchronized updates; preserve timeline/budget edits.
+    const reviewManagedKeys = new Set([
+      'project_overview',
+      'objectives',
+      'functional_requirements',
+      'non_functional_requirements',
+      'user_roles_responsibilities',
+      'technical_considerations',
+      'deliverables',
+      'assumptions',
+      'open_questions',
+    ])
+    setManualEditedFields((prev) => prev.filter((key) => !reviewManagedKeys.has(key)))
   }
 
   return (
     <section className="analysis-section page-width" id="analysis-results" ref={ref} aria-labelledby="analysis-title">
       <div className="analysis-title-row">
         <div><p className="eyebrow">REVIEW WORKSPACE</p><h2 id="analysis-title">Your brief, before the build.</h2><p className="analysis-subtitle">Review each statement against the original request before treating it as project scope.</p></div>
-        <div className="analysis-actions"><Badge tone={mode.tone}>{mode.label}</Badge><Button variant="quiet" onClick={onStartNew}>Start new analysis <span aria-hidden="true">↗</span></Button></div>
+        <div className="analysis-actions">
+          <Badge tone={mode.tone}>{mode.label}</Badge>
+          {analysis.demo_mode && onExitPreview && (
+            <Button variant="quiet" onClick={onExitPreview}>
+              {hasRealDraftBehindPreview ? 'Back to saved draft' : 'Exit demo preview'}
+            </Button>
+          )}
+          <Button variant="quiet" onClick={onStartNew}>Start new analysis <span aria-hidden="true">↗</span></Button>
+        </div>
       </div>
       <div className={`execution-notice execution-${mode.tone}`} role="status">
         <div>
@@ -169,7 +207,11 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
           {analysis.summary && <p>{analysis.summary}</p>}
           {modeWarning && <p className="mode-warning">{modeWarning}</p>}
           {describeFallbackStage(analysis) && <p className="stage-fallback-note">{describeFallbackStage(analysis)}</p>}
-          <p className="local-storage-note">Your reviews, checklist ticks, and brief edits are saved locally in this browser only. No API keys are stored.{onClearSavedDraft ? ' Use Clear saved draft anytime for a fresh start.' : ''}</p>
+          <p className="local-storage-note">
+            {analysis.demo_mode
+              ? 'Preview demo stays temporary in memory and does not overwrite your saved browser draft.'
+              : `Your reviews, checklist ticks, and brief edits are saved locally in this browser only. No API keys are stored.${onClearSavedDraft ? ' Use Clear saved draft anytime for a fresh start.' : ''}`}
+          </p>
         </div>
         <div className="execution-meta-actions">
           <span className="verification-mode">Verification: {analysis.verification_mode}</span>

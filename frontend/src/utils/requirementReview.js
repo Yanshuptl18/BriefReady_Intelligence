@@ -178,7 +178,20 @@ export function applyReviewsToBrief(baseBrief, requirements = [], deliverables =
   }
 
   const questionBlocks = []
-  if (baseBrief.open_questions && baseBrief.open_questions !== 'No unresolved questions were generated.') {
+  if (Array.isArray(questions) && questions.length > 0) {
+    const activeQuestions = questions.filter((q) => !rejectedIds.has(q.related_requirement_id))
+    if (activeQuestions.length > 0) {
+      questionBlocks.push(
+        activeQuestions
+          .map((q) => {
+            const p = String(q.priority || 'important')
+            const tag = p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()
+            return `- [${tag}] ${q.question}`
+          })
+          .join('\n'),
+      )
+    }
+  } else if (baseBrief.open_questions && baseBrief.open_questions !== 'No unresolved questions were generated.') {
     questionBlocks.push(baseBrief.open_questions)
   }
   if (clarificationItems.length) {
@@ -218,4 +231,19 @@ export function applyReviewsToBrief(baseBrief, requirements = [], deliverables =
     assumptions: assumptionLines.join('\n').trim(),
     open_questions: questionBlocks.join('\n\n').trim() || 'No unresolved questions were generated.',
   }
+}
+
+export function mergeBriefFields(reviewedBrief, manualBrief = null, manualEditedFields = []) {
+  if (!manualBrief) return reviewedBrief
+  const locked = Array.isArray(manualEditedFields) && manualEditedFields.length > 0
+    ? new Set(manualEditedFields)
+    : null
+  if (!locked) return reviewedBrief
+  const merged = { ...reviewedBrief }
+  for (const key of Object.keys(reviewedBrief || {})) {
+    if (locked.has(key) && typeof manualBrief[key] === 'string') {
+      merged[key] = manualBrief[key]
+    }
+  }
+  return merged
 }
