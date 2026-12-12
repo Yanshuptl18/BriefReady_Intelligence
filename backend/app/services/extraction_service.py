@@ -64,6 +64,32 @@ _DOUBLE_NEGATION_TERMS = re.compile(
     r"no\s+(?:\w+\s+){1,4}without|not\s+unless)\b",
     re.IGNORECASE,
 )
+_MONTH_NAMES = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+)
+_TIMELINE_DATE_EXPRESSION = (
+    rf"\bby\s+(?:the\s+end\s+of\s+(?:{_MONTH_NAMES}|the\s+(?:week|month|quarter|year)|Q[1-4])|"
+    rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH_NAMES}(?:\s*,?\s*20\d{{2}})?|"
+    rf"{_MONTH_NAMES}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:\s*,?\s*20\d{{2}})?|"
+    rf"20\d{{2}}(?:-\d{{2}}-\d{{2}})?|Q[1-4](?:\s+20\d{{2}})?)\b|"
+    rf"\b(?:this|next)\s+(?:week|month|quarter|year)\b|"
+    rf"\b(?:the\s+)?end\s+of\s+(?:{_MONTH_NAMES}|(?:this|next|the)\s+(?:week|month|quarter|year)|Q[1-4])\b|"
+    rf"\b(?:within|in)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty)\s+"
+    rf"(?:days?|weeks?|months?|years?)\b|"
+    rf"\b(?:launch\w*|start\w*|finish\w*|complete\w*|deliver\w*|target\w*|ready)\b[^.!?\n]{{0,45}}"
+    rf"\b(?:{_MONTH_NAMES}|20\d{{2}})\b"
+)
+_TIMELINE_KIND_PATTERN = re.compile(
+    rf"\b(?:deadline|due\s+date|launch\s+date|target\s+date|target\s+time\s*frame|"
+    rf"asap|soon|finish\s+by|complete\s+by|deliver\s+by|be\s+ready\s+by|"
+    rf"project\s+timeline|development\s+schedule)\b|{_TIMELINE_DATE_EXPRESSION}",
+    re.IGNORECASE,
+)
+_TIMELINE_FACT_PATTERN = re.compile(
+    rf"{_TIMELINE_KIND_PATTERN.pattern}|\b(?:timeline|quickly)\b",
+    re.IGNORECASE,
+)
 _NEGATED_VENDOR = re.compile(
     r"\b(?:not\s+(?:to\s+)?use|do\s+not\s+use|don't\s+use|must\s+not\s+use|"
     r"never\s+use|exclude|excluding|without)\s+(?:\w+\s+){0,2}(?:stripe|paypal|square|razorpay|adyen)\b",
@@ -185,13 +211,13 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
             negated_quality = kind == "non_functional" and is_negated_quality(sentence)
             candidate = RequirementCandidate(
                 title=_fallback_title(sentence),
-                details=truncate_at_word_boundary(sentence, 1_000),
+                details=truncate_at_word_boundary(sentence, 1_000) or sentence[:1_000].strip() or "Project requirement",
                 kind=kind,
                 status=RequirementStatus.UNCLEAR if (vague or conditional or double_negated or negated_quality or (
                     re.search(r"\bbudget\b", sentence, re.I)
                     and re.search(r"\b(?:not finalized|not finalised|undecided|not decided|not determined|to be confirmed)\b", sentence, re.I)
                 )) else RequirementStatus.CONFIRMED,
-                evidence_quote=sentence,
+                evidence_quote=sentence[:20_000],
                 ambiguity_reason=(
                     "Conditional wording is not an agreed commitment; confirm whether it is in scope."
                     if conditional else "Double-negative or layered negation wording requires human confirmation." if double_negated
@@ -203,11 +229,15 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
             )
             _append_unique_requirement(requirements, candidate)
             if objective.value == "" and re.search(r"\b(need|want|build|create|develop)\b", sentence, re.I):
-                objective = EvidenceFact(value=truncate_at_word_boundary(sentence, 500), evidence_quote=sentence)
+                objective = EvidenceFact(
+                    value=truncate_at_word_boundary(sentence, 500) or sentence[:500].strip(),
+                    evidence_quote=sentence[:20_000],
+                )
 
         _add_fact_if_matches(
             fact_groups["user_roles"], sentence,
             r"\b(?:admins?|administrators?|customers?|users?|staff|sellers?|buyers?|managers?|guests?)\b.{0,30}\b(?:(?:can|may|must|should|will)\s+(?:be able to\s+)?(?:manage|browse|place|view|see|create|approve|sell|buy|list|register|purchase|order|upload|download|search|filter|access|edit|update|delete|submit|track|book|schedule|pay|checkout)|manage|browse|place|view|see|create|approve|sell|buy|list|are responsible for)\b",
+            max_items=20,
         )
         provider_unselected = bool(
             re.search(r"\b(payment|payments)\s+(?:service\s+)?provider\b", sentence, re.I)
@@ -225,16 +255,17 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
                 fact_groups["integrations"],
                 sentence,
                 r"\b(integrat\w*|payment|stripe|paypal|API|third.party|gateway)\b",
+                max_items=20,
             )
-        _add_fact_if_matches(fact_groups["technical_constraints"], sentence, r"\b(secure|security|performance|scalab\w*|database|hosting|technology|framework|must use|using)\b")
-        _add_fact_if_matches(fact_groups["platform_requirements"], sentence, r"\b(android|iOS|web|browser|desktop|mobile|cloud|on-prem)\b")
-        _add_fact_if_matches(fact_groups["timeline"], sentence, r"\b(deadline|launch\w*|by\s+\w+|weeks?|months?|date|soon|asap|quickly|timeline)\b")
-        _add_fact_if_matches(fact_groups["budget"], sentence, r"\b(budget|cost|price|pricing|\$|₹|USD|INR|dollars?|rupees?)\b")
+        _add_fact_if_matches(fact_groups["technical_constraints"], sentence, r"\b(secure|security|performance|scalab\w*|database|hosting|technology|framework|must use|using)\b", max_items=20)
+        _add_fact_if_matches(fact_groups["platform_requirements"], sentence, r"\b(android|iOS|web|browser|desktop|mobile|cloud|on-prem)\b", max_items=20)
+        _add_fact_if_matches(fact_groups["timeline"], sentence, _TIMELINE_FACT_PATTERN, max_items=10)
+        _add_fact_if_matches(fact_groups["budget"], sentence, r"\b(budget|cost|price|pricing|\$|₹|USD|INR|dollars?|rupees?)\b", max_items=10)
         if not conditional and not excluded_vendor:
-            _add_fact_if_matches(fact_groups["deliverables"], sentence, r"\b(deliver|deliverable|website|application|app|dashboard|report|prototype)\b")
-        _add_fact_if_matches(fact_groups["dependencies_assumptions"], sentence, r"\b(depend\w*|assum\w*|provided by|existing|third.party)\b")
+            _add_fact_if_matches(fact_groups["deliverables"], sentence, r"\b(deliver|deliverable|website|application|app|dashboard|report|prototype)\b", max_items=20)
+        _add_fact_if_matches(fact_groups["dependencies_assumptions"], sentence, r"\b(depend\w*|assum\w*|provided by|existing|third.party)\b", max_items=20)
         if _VAGUE_TERMS.search(sentence):
-            fact_groups["unclear_statements"].append(EvidenceFact(value=truncate_at_word_boundary(sentence, 500), evidence_quote=sentence))
+            _add_fact_if_matches(fact_groups["unclear_statements"], sentence, _VAGUE_TERMS, max_items=20)
 
         if excluded_vendor and re.search(r"\b(stripe|paypal|square|razorpay|adyen|authorize\.net)\b", sentence, re.I):
             _append_unique_requirement(requirements, RequirementCandidate(
@@ -336,10 +367,25 @@ def local_fallback_extract(request: AnalysisRequest) -> ExtractionResult:
         ):
             _add_missing("Data privacy and compliance controls")
 
+    fact_groups["user_roles"] = fact_groups["user_roles"][:20]
+    fact_groups["integrations"] = fact_groups["integrations"][:20]
+    fact_groups["technical_constraints"] = fact_groups["technical_constraints"][:20]
+    fact_groups["platform_requirements"] = fact_groups["platform_requirements"][:20]
+    fact_groups["timeline"] = fact_groups["timeline"][:10]
+    fact_groups["budget"] = fact_groups["budget"][:10]
+    fact_groups["deliverables"] = fact_groups["deliverables"][:20]
+    fact_groups["dependencies_assumptions"] = fact_groups["dependencies_assumptions"][:20]
+    fact_groups["unclear_statements"] = fact_groups["unclear_statements"][:20]
+    bounded_missing = [
+        item.strip()[:160]
+        for item in missing
+        if item and item.strip()
+    ][:20]
+
     result = ExtractionResult(
         objective=objective,
-        requirements=requirements,
-        missing_information=missing,
+        requirements=requirements[:40],
+        missing_information=bounded_missing,
         **fact_groups,
     )
     return _validate_evidence_presence(result, text)
@@ -419,23 +465,7 @@ def _split_requirement_clauses(sentence: str) -> list[str]:
 def _requirement_kind(sentence: str) -> str:
     if re.search(r"\b(budget|cost|price|pricing)\b", sentence, re.I) and not re.search(r"\bbudget\s+permits\b", sentence, re.I):
         return "budget"
-    if re.search(
-        r"\b(?:deadline|due date|launch date|target date|asap|soon|finish by|complete by|deliver by|"
-        r"be ready by|project timeline|development schedule)\b",
-        sentence,
-        re.I,
-    ) or re.search(
-        r"\b(?:launch\w*|start\w*|finish\w*|complete\w*|deliver\w*)\b[^.!?\n]{0,45}"
-        r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
-        r"Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|20\d{2})\b",
-        sentence,
-        re.I,
-    ) or re.search(
-        r"\b(?:finish|complete|deliver|launch|project|development)\b[^.!?\n]{0,55}"
-        r"\b(?:within|in|by)\s+\d+\s+(?:days?|weeks?|months?)\b",
-        sentence,
-        re.I,
-    ):
+    if _TIMELINE_KIND_PATTERN.search(sentence):
         return "timeline"
     if re.search(r"\b(payment|integrat\w*|API|third.party|Stripe|PayPal)\b", sentence, re.I):
         return "integration"
@@ -457,11 +487,26 @@ def _requirement_kind(sentence: str) -> str:
     return "functional"
 
 
-def _add_fact_if_matches(target: list[EvidenceFact], sentence: str, pattern: str) -> None:
-    if re.search(pattern, sentence, re.I) and len(target) < 20:
-        key = _normalize_candidate(sentence)
-        if not any(_normalize_candidate(item.evidence_quote) == key for item in target):
-            target.append(EvidenceFact(value=truncate_at_word_boundary(sentence, 500), evidence_quote=sentence))
+def _add_fact_if_matches(
+    target: list[EvidenceFact],
+    sentence: str,
+    pattern: str | re.Pattern[str],
+    *,
+    max_items: int = 20,
+) -> None:
+    if len(target) >= max_items:
+        return
+    matched = (
+        re.search(pattern, sentence, re.I)
+        if isinstance(pattern, str)
+        else pattern.search(sentence)
+    )
+    if not matched:
+        return
+    key = _normalize_candidate(sentence)
+    if not any(_normalize_candidate(item.evidence_quote) == key for item in target):
+        value = truncate_at_word_boundary(sentence, 500) or sentence[:500].strip()
+        target.append(EvidenceFact(value=value, evidence_quote=sentence[:20_000]))
 
 
 def _append_unique_requirement(target: list[RequirementCandidate], candidate: RequirementCandidate) -> None:

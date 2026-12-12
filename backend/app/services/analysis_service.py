@@ -6,6 +6,8 @@ from difflib import SequenceMatcher
 from time import perf_counter
 from uuid import uuid4
 
+from fastapi import HTTPException
+
 from app.schemas.brief import ProjectBrief
 from app.schemas.common import Domain
 from app.schemas.deliverable import Deliverable
@@ -261,12 +263,24 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
         failure_category = "local_mode_configured"
 
     if settings.llm_fallback_to_mock:
+        extracted = None
+        warning = _fallback_warning(failure_category)
         try:
             extracted = local_fallback_extract(request)
-            warning = _fallback_warning(failure_category)
             response = _response_from_extraction(
                 request, extracted, analysis_id, ExecutionMode.FALLBACK, warning
             )
+        except Exception:
+            logger.error("local_fallback_failed analysis_id=%s", analysis_id)
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "analysis_unavailable",
+                    "message": "Local extraction encountered a recoverable error. Your original text is preserved; please retry.",
+                },
+            )
+
+        try:
             _guard_unresolved_budget(response.requirements, request.original_text)
             from app.services.requirement_conflict_service import reconcile_requirement_conflicts
 
@@ -306,15 +320,34 @@ def analyze_request(request: AnalysisRequest) -> AnalysisResponse:
             )
             return response
         except Exception:
-            logger.error("local_fallback_failed analysis_id=%s", analysis_id)
+            logger.error("local_fallback_postprocess_failed analysis_id=%s", analysis_id)
+            from app.services.project_brief_service import build_project_brief
 
-    response = demo_analysis_response(request)
-    response.analysis_id = analysis_id
-    response.mode_warning = "Local extraction was unavailable; pre-authored demo data was returned."
+            response.verification_mode = VerificationMode.DETERMINISTIC
+            response.clarification_questions = []
+            response.project_brief = build_project_brief(
+                request.original_text, response.requirements, response.deliverables, []
+            )
+            response.mode_warning = _append_warning(
+                response.mode_warning,
+                "Scope post-processing hit a recoverable error; partial extracted requirements were preserved without demo substitution.",
+            )
+            response.summary = (response.summary or "") + (
+                " Partial deterministic extraction completed; downstream scope generation could not finish."
+            )
+            return response
+
     _log_analysis(
-        analysis_id, "none", "none", "demo", started, failure_category or "fallback_unavailable"
+        analysis_id, settings.llm_provider if use_ai else "none", settings.gemini_model or "none",
+        "error", started, failure_category or "fallback_unavailable",
     )
-    return response
+    raise HTTPException(
+        status_code=503,
+        detail={
+            "code": "analysis_unavailable",
+            "message": "Analysis is temporarily unavailable for this request. Your original text is preserved; please retry.",
+        },
+    )
 
 
 def _response_from_extraction(request, extracted, analysis_id, mode, warning):

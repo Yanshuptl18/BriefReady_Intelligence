@@ -59,6 +59,7 @@ def _client_address(request: Request) -> str:
         422: {"description": "The request body is invalid."},
         429: {"description": "Analysis request limit exceeded."},
         500: {"description": "The service returned an invalid response."},
+        503: {"description": "Analysis could not be completed; retry safely without demo substitution."},
     },
     dependencies=[Depends(enforce_analysis_rate_limit)],
 )
