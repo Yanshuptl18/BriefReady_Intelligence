@@ -39,12 +39,14 @@ export function formatBriefMarkdown(
     requirements = [],
     clarificationQuestions = [],
     deliverables = [],
-    completedIds = [],
+    completedIds = undefined,
     requirementReviews = {},
     date = new Date(),
   } = {},
 ) {
-  const completedSet = new Set(completedIds || [])
+  const hasExplicitCompletedIds = completedIds !== undefined
+  const completedSet = new Set(Array.isArray(completedIds) ? completedIds : [])
+  const isDeliverableDone = (d) => (hasExplicitCompletedIds ? completedSet.has(d.id) : Boolean(d.completed))
   const lines = [
     '# BriefReady Intelligence — Project Brief',
     '',
@@ -82,7 +84,7 @@ export function formatBriefMarkdown(
   if (deliverables.length) {
     lines.push('', '## Deliverables Checklist', '')
     for (const d of deliverables) {
-      const mark = completedSet.has(d.id) || d.completed ? 'x' : ' '
+      const mark = isDeliverableDone(d) ? 'x' : ' '
       lines.push(`- [${mark}] ${d.title}`)
     }
   }
@@ -99,12 +101,14 @@ export function formatBriefJson(
     requirements = [],
     clarificationQuestions = [],
     deliverables = [],
-    completedIds = [],
+    completedIds = undefined,
     requirementReviews = {},
     date = new Date(),
   } = {},
 ) {
-  const completedSet = new Set(completedIds || [])
+  const hasExplicitCompletedIds = completedIds !== undefined
+  const completedSet = new Set(Array.isArray(completedIds) ? completedIds : [])
+  const isDeliverableDone = (item) => (hasExplicitCompletedIds ? completedSet.has(item.id) : Boolean(item.completed))
   const payload = {
     application: 'BriefReady Intelligence',
     exported_at: date.toISOString(),
@@ -134,7 +138,7 @@ export function formatBriefJson(
     clarification_questions: clarificationQuestions,
     deliverables: deliverables.map((item) => ({
       ...item,
-      completed: Boolean(completedSet.has(item.id) || item.completed),
+      completed: isDeliverableDone(item),
     })),
   }
   return `${JSON.stringify(payload, null, 2)}\n`

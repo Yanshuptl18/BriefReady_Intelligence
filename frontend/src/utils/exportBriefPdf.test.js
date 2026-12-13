@@ -202,4 +202,41 @@ describe('client-side PDF export', () => {
   it('preserves common currency amounts with readable currency codes', () => {
     expect(pdfText('₹500 €20 £10 ¥300 ₩400 ₽50')).toBe('INR 500 EUR 20 GBP 10 JPY 300 KRW 400 RUB 50')
   })
+
+  it('respects explicit empty completedIds even when deliverable objects carry completed: true', async () => {
+    await exportBriefPdf(analysisResponse.project_brief, {
+      domain: 'AI / Data Science',
+      executionMode: 'demo',
+      isPreviewSession: true,
+      deliverables: [
+        { id: 'del-1', title: 'Document ingestion spec', completed: true, priority: 'important' },
+        { id: 'del-2', title: 'RBAC policy sign-off', completed: false, priority: 'blocking' },
+      ],
+      completedIds: [],
+      date: new Date('2026-12-13T12:00:00Z'),
+    })
+    const texts = textCalls()
+    expect(texts.some((t) => t.includes('0 of 2 completed (0%)'))).toBe(true)
+    expect(texts.some((t) => t.includes('[OPEN] Document ingestion spec'))).toBe(true)
+    expect(texts.some((t) => t.includes('[DONE] Document ingestion spec'))).toBe(false)
+  })
+
+  it('uses active brief project_overview in Executive Summary instead of stale analysisSummary boilerplate', async () => {
+    await exportBriefPdf(
+      {
+        ...analysisResponse.project_brief,
+        project_overview: 'Edited clinic booking portal scope with HIPAA audit trail.',
+        objectives: 'Deliver encrypted patient scheduling and clinician calendar sync.',
+      },
+      {
+        domain: 'Web Development',
+        executionMode: 'ai',
+        analysisSummary: 'AI-assisted candidate extraction completed. Objective: Legacy unedited store website.',
+        date: new Date('2026-12-13T12:00:00Z'),
+      },
+    )
+    const texts = textCalls()
+    expect(texts.some((t) => t.includes('Edited clinic booking portal scope with HIPAA audit trail.'))).toBe(true)
+    expect(texts.some((t) => t.includes('Legacy unedited store website'))).toBe(false)
+  })
 })

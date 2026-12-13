@@ -199,4 +199,90 @@ describe('Draft persistence and explicit Preview Demo isolation', () => {
     expect(clearDraft()).toBe(false)
     Object.defineProperty(window, 'localStorage', { configurable: true, value: originalStorage })
   })
+
+  it('keeps PDF exports isolated when switching from edited saved Web draft -> Preview Demo -> back to saved draft', async () => {
+    const webFixture = {
+      ...analysisResponse,
+      analysis_id: 'web-clothing-1',
+      domain: 'web_development',
+      execution_mode: 'ai',
+      verification_mode: 'semantic',
+      demo_mode: false,
+      mode_warning: null,
+      summary: 'AI-assisted candidate extraction completed. Objective: Build a small online clothing store website.',
+      deliverables: [
+        { id: 'cloth-1', title: 'Product browsing', description: 'Storefront catalog navigation.', completed: false, priority: 'important', related_requirement_ids: ['website'] },
+        { id: 'cloth-2', title: 'Order placement', description: 'Cart and checkout workflow.', completed: false, priority: 'blocking', related_requirement_ids: ['website'] },
+        { id: 'cloth-3', title: 'Admin dashboard', description: 'Inventory and order console.', completed: false, priority: 'important', related_requirement_ids: ['website'] },
+        { id: 'cloth-4', title: 'Mobile responsiveness', description: 'Clean display on mobile devices.', completed: false, priority: 'important', related_requirement_ids: ['website'] },
+        { id: 'cloth-5', title: 'Payment gateway confirmation', description: 'Select payment provider.', completed: false, priority: 'blocking', related_requirement_ids: ['budget'] },
+      ],
+      project_brief: {
+        ...analysisResponse.project_brief,
+        project_overview: 'Edited Web clothing store storefront and admin platform.',
+        objectives: 'Allow shoppers to browse products, place orders, and let staff manage inventory.',
+      },
+    }
+    mockAnalyzeResponse(webFixture)
+
+    const pdfMod = await import('./exportBriefPdf.js')
+    const pdfCalls = []
+    const pdfSpy = vi.spyOn(pdfMod, 'exportBriefPdf').mockImplementation(async (brief, opts) => {
+      pdfCalls.push({ brief: { ...brief }, opts: { ...opts } })
+      return 'briefready-project-brief-2026-12-13.pdf'
+    })
+
+    try {
+      const user = userEvent.setup()
+      render(<App />)
+
+      // 1. Analyze Web clothing draft, check a deliverable, edit Overview, and export PDF
+      await user.type(screen.getByLabelText('Paste the original client request'), 'Online clothing storefront with admin dashboard and mobile layout.')
+      await user.click(screen.getByRole('button', { name: /Analyze request/i }))
+      expect(await screen.findByRole('heading', { name: 'Project Brief' })).toBeTruthy()
+      await user.click(screen.getByRole('checkbox', { name: /Product browsing/i }))
+      await user.click(screen.getByRole('button', { name: /Edit brief/i }))
+      const overviewBox = screen.getByLabelText('Project overview')
+      await user.clear(overviewBox)
+      await user.type(overviewBox, 'Custom clothing catalog & inventory portal edited by PM.')
+      await user.click(screen.getByRole('button', { name: /Save changes/i }))
+
+      await user.click(screen.getByRole('button', { name: /Download PDF/i }))
+      await waitFor(() => expect(pdfCalls.length).toBe(1))
+      const webCall = pdfCalls[0]
+      expect(webCall.brief.project_overview).toBe('Custom clothing catalog & inventory portal edited by PM.')
+      expect(webCall.opts.domain).toBe('Web Development')
+      expect(webCall.opts.completedIds).toEqual(['cloth-1'])
+      expect(webCall.opts.deliverables.map((d) => d.title)).toContain('Product browsing')
+      expect(webCall.opts.deliverables.map((d) => d.title)).not.toContain('Confirm PDF & Word ingestion formats with compliance team')
+
+      // 2. Switch into Preview Demo, uncheck its pre-completed item, export Demo PDF
+      await user.click(screen.getByRole('button', { name: /Preview demo/i }))
+      expect(await screen.findByText(/Preview Demo Mode — Sample AI Document Analysis Workspace/i)).toBeTruthy()
+      await user.click(screen.getByRole('checkbox', { name: /Confirm PDF & Word ingestion formats/i }))
+      await user.click(screen.getByRole('button', { name: /Download PDF/i }))
+      await waitFor(() => expect(pdfCalls.length).toBe(2))
+      const demoCall = pdfCalls[1]
+      expect(demoCall.opts.isPreviewSession).toBe(true)
+      expect(demoCall.opts.domain).toBe('AI / Data Science')
+      expect(demoCall.opts.completedIds).toEqual([])
+      expect(demoCall.opts.deliverables.map((d) => d.title)).toContain('Confirm PDF & Word ingestion formats with compliance team')
+      expect(demoCall.opts.deliverables.map((d) => d.title)).not.toContain('Product browsing')
+      expect(demoCall.brief.project_overview).not.toContain('Custom clothing catalog')
+
+      // 3. Return to saved draft and re-export PDF — verify zero demo contamination & preserved edits
+      await user.click(screen.getByRole('button', { name: /Back to saved draft/i }))
+      expect(await screen.findByRole('heading', { name: 'Project Brief' })).toBeTruthy()
+      await user.click(screen.getByRole('button', { name: /Download PDF/i }))
+      await waitFor(() => expect(pdfCalls.length).toBe(3))
+      const restoredCall = pdfCalls[2]
+      expect(restoredCall.opts.isPreviewSession).toBe(false)
+      expect(restoredCall.opts.domain).toBe('Web Development')
+      expect(restoredCall.brief.project_overview).toBe('Custom clothing catalog & inventory portal edited by PM.')
+      expect(restoredCall.opts.completedIds).toEqual(['cloth-1'])
+      expect(restoredCall.opts.deliverables.map((d) => d.title)).not.toContain('Confirm PDF & Word ingestion formats with compliance team')
+    } finally {
+      pdfSpy.mockRestore()
+    }
+  }, 15000)
 })

@@ -47,10 +47,11 @@ export default function ProjectBrief({
   const [copyFeedback, setCopyFeedback] = useState('')
   const [manualCopyText, setManualCopyText] = useState('')
   const [validationError, setValidationError] = useState('')
-  const current = editing ? draft : savedBrief
+  const displayedBrief = brief || savedBrief
+  const current = editing ? draft : displayedBrief
   const hasLocalChanges = useMemo(
-    () => !sameBrief(savedBrief, originalBrief) || (editing && !sameBrief(draft, savedBrief)),
-    [savedBrief, originalBrief, editing, draft],
+    () => !sameBrief(displayedBrief, originalBrief) || (editing && !sameBrief(draft, displayedBrief)),
+    [displayedBrief, originalBrief, editing, draft],
   )
   const reviewSummaryLine = formatReviewSummaryLine(reviewSummary)
 
@@ -237,7 +238,7 @@ export default function ProjectBrief({
       ) : (
         <div className="brief-content">
           {BRIEF_FIELDS.map(({ key, label }) => {
-            const value = savedBrief[key] || 'To be confirmed.'
+            const value = displayedBrief[key] || 'To be confirmed.'
             const isTbc = value.trim() === 'To be confirmed.'
             const isFieldEdited = manualEditedFields.includes(key) || value !== String(originalBrief?.[key] ?? '')
             return (
@@ -265,7 +266,7 @@ export default function ProjectBrief({
                   type="button"
                   variant="secondary"
                   onClick={() => {
-                    setDraft({ ...savedBrief })
+                    setDraft({ ...displayedBrief })
                     setEditing(true)
                     setCopyFeedback('')
                     setManualCopyText('')

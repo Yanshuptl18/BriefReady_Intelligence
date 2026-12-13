@@ -90,7 +90,7 @@ export default function App() {
         />
         {analysis ? (
           <AnalysisWorkspace
-            key={`${analysis.analysis_id}-${isPreviewSession ? 'preview' : 'real'}`}
+            key={`${analysis.analysis_id}-${isPreviewSession ? 'preview' : 'real'}-${analysis.domain || ''}`}
             ref={analysisRef}
             analysis={analysis}
             sourceRequest={sourceRequest}

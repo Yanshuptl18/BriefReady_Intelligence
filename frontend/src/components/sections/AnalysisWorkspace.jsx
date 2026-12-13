@@ -92,8 +92,21 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
   retryError = '',
   onBriefDirtyChange,
 }, ref) {
-  const [completed, setCompleted] = useState(() => new Set(initialDraftState?.completedIds || []))
-  const [requirementReviews, setRequirementReviews] = useState(() => initialDraftState?.requirementReviews || {})
+  const validDeliverableIds = useMemo(
+    () => new Set((analysis.deliverables || []).map((item) => item.id)),
+    [analysis.deliverables],
+  )
+  const validRequirementIds = useMemo(
+    () => new Set((analysis.requirements || []).map((item) => item.id)),
+    [analysis.requirements],
+  )
+  const [completed, setCompleted] = useState(
+    () => new Set((initialDraftState?.completedIds || []).filter((id) => validDeliverableIds.has(id))),
+  )
+  const [requirementReviews, setRequirementReviews] = useState(() => {
+    const raw = initialDraftState?.requirementReviews || {}
+    return Object.fromEntries(Object.entries(raw).filter(([id]) => validRequirementIds.has(id)))
+  })
   const [highlightedTarget, setHighlightedTarget] = useState(null)
   const [manualBrief, setManualBrief] = useState(() => initialDraftState?.manualBrief || null)
   const [manualEditedFields, setManualEditedFields] = useState(() => {
