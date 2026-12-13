@@ -92,7 +92,7 @@ export function useAnalysis() {
       setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
     }
     setRequest(SAMPLE_REQUEST)
-    setDomain(INITIAL_DOMAIN)
+    setDomain(DEMO_ANALYSIS_RESPONSE.domain || INITIAL_DOMAIN)
     setError('')
   }
 
@@ -118,11 +118,16 @@ export function useAnalysis() {
     }
     setIsPreviewSession(true)
     setRequest(SAMPLE_REQUEST)
-    setDomain(INITIAL_DOMAIN)
+    setDomain(DEMO_ANALYSIS_RESPONSE.domain || INITIAL_DOMAIN)
     setIsAnalyzing(false)
     setError('')
     setSourceRequest(SAMPLE_REQUEST)
-    setWorkspaceDraft(EMPTY_WORKSPACE_DRAFT)
+    setWorkspaceDraft({
+      ...EMPTY_WORKSPACE_DRAFT,
+      completedIds: (DEMO_ANALYSIS_RESPONSE.deliverables || [])
+        .filter((item) => item.completed)
+        .map((item) => item.id),
+    })
     setAnalysis(DEMO_ANALYSIS_RESPONSE)
     return true
   }

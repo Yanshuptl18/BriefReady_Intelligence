@@ -205,7 +205,7 @@ describe('Step 5: select accessibility, scoped brief sync, and preview isolation
     expect(screen.getByText('$4,200')).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: /Preview demo/ }))
-    expect(await screen.findByText('Online clothing storefront')).toBeTruthy()
+    expect(await screen.findByText('Document ingestion, obligation extraction, and Q&A')).toBeTruthy()
 
     // Real localStorage draft remains intact underneath.
     const storedDuringPreview = loadDraft().draft

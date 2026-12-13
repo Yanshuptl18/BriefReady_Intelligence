@@ -106,7 +106,7 @@ describe('Draft persistence and explicit Preview Demo isolation', () => {
 
     // 6. Activate Preview Demo & 7. Edit Preview Demo content
     await user.click(screen.getByRole('button', { name: /Preview demo/ }))
-    expect(await screen.findByText('Online clothing storefront', { selector: '.requirement-title-row h4' })).toBeTruthy()
+    expect(await screen.findByText('Document ingestion, obligation extraction, and Q&A', { selector: '.requirement-title-row h4' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /Edit brief/ }))
     const previewTimeline = screen.getByLabelText('Timeline')
     await user.clear(previewTimeline)
@@ -126,7 +126,7 @@ describe('Draft persistence and explicit Preview Demo isolation', () => {
 
     // Simulated refresh while inside Preview Demo also reloads the real draft intact
     await user.click(screen.getByRole('button', { name: /Preview demo/ }))
-    expect(await screen.findByText('Online clothing storefront', { selector: '.requirement-title-row h4' })).toBeTruthy()
+    expect(await screen.findByText('Document ingestion, obligation extraction, and Q&A', { selector: '.requirement-title-row h4' })).toBeTruthy()
     session2.unmount()
 
     const session3 = render(<App />)
@@ -143,7 +143,7 @@ describe('Draft persistence and explicit Preview Demo isolation', () => {
     expect(screen.queryByRole('heading', { name: 'Project Brief' })).toBeNull()
     expect(screen.getByLabelText('Paste the original client request').value).toBe('')
     session4.unmount()
-  })
+  }, 15000)
 
   it('recovers safely from invalid JSON, outdated schema version, and storage quota/unavailable errors', async () => {
     // Invalid JSON

@@ -110,21 +110,42 @@ export default function RequirementCard({
   }
 
   const primaryQuote = quotes[0] || ''
+  const accentTone = contradicted
+    ? 'contradicted'
+    : outcome === 'partially_supported' || status === 'unclear'
+      ? 'unclear'
+      : status === 'confirmed'
+        ? 'confirmed'
+        : 'missing'
 
   return (
-    <article className={`requirement-card ${reviewed.decision === 'rejected' ? 'requirement-rejected' : ''} ${isHighlighted ? 'requirement-highlighted' : ''}`}>
+    <article
+      className={`requirement-card req-card-${accentTone} ${reviewed.decision === 'rejected' ? 'requirement-rejected' : ''} ${isHighlighted ? 'requirement-highlighted' : ''}`.trim()}
+    >
       <div className="requirement-main">
         <div className="requirement-title-row">
           <h4>{reviewed.title}</h4>
+          <div className="requirement-primary-badges">
+            <Badge tone={status}>{statusLabels[status] || status}</Badge>
+            <Badge tone={outcomeTone[outcome]}>{outcomeLabels[outcome] || outcome}</Badge>
+          </div>
+        </div>
+        <p className="requirement-description">{reviewed.description}</p>
+
+        <div className="requirement-meta-strip">
           {requirement.category && (
             <span className="requirement-category-tag">{categoryLabels[requirement.category] || requirement.category}</span>
           )}
-          <Badge tone={status}>{statusLabels[status] || status}</Badge>
+          {requirement.non_functional_attribute && (
+            <span className="requirement-category-tag">{qualityLabels[requirement.non_functional_attribute] || 'Non-functional quality'}</span>
+          )}
           {requirement.needs_human_review && <Badge tone="review">Human review</Badge>}
           {reviewed.decision && <Badge tone={reviewTones[reviewed.decision]}>{reviewLabels[reviewed.decision]}</Badge>}
           {reviewed.edited && <Badge tone="ai">Edited</Badge>}
+          {requirement.confidence != null && (
+            <span className="confidence-note">Confidence {Number(requirement.confidence).toFixed(2)} (uncalibrated)</span>
+          )}
         </div>
-        <p>{reviewed.description}</p>
 
         {reviewed.edited && (
           <div className="original-extracted-note" role="region" aria-label="Edited versus original extracted wording comparison">
@@ -138,16 +159,7 @@ export default function RequirementCard({
           </div>
         )}
 
-        {requirement.non_functional_attribute && (
-          <p className="quality-attribute"><strong>Quality area:</strong> {qualityLabels[requirement.non_functional_attribute] || 'Non-functional quality'}</p>
-        )}
-
-        <div className="verification-row">
-          <span className="verification-label">Evidence verification</span>
-          <Badge tone={outcomeTone[outcome]}>{outcomeLabels[outcome] || outcome}</Badge>
-        </div>
         {requirement.verification_explanation && <p className="requirement-explanation">{requirement.verification_explanation}</p>}
-        {requirement.confidence != null && <p className="confidence-note">Model confidence estimate: {Number(requirement.confidence).toFixed(2)} · uncalibrated</p>}
 
         {editing && (
           <form className="req-edit-form" onSubmit={saveEdit}>
@@ -224,7 +236,7 @@ export default function RequirementCard({
             {(onHighlightTarget || onHighlightQuote) && primaryQuote && (
               <button
                 type="button"
-                className={`review-btn ${isHighlighted ? 'review-active-source' : ''}`}
+                className={`review-btn review-btn-source ${isHighlighted ? 'review-active-source' : ''}`}
                 aria-pressed={isHighlighted}
                 onClick={() => {
                   if (onHighlightTarget) {
@@ -245,7 +257,7 @@ export default function RequirementCard({
         )}
       </div>
 
-      <div className={`evidence-box ${requirement.evidence_quote ? '' : 'evidence-missing'}`}>
+      <div className={`evidence-box ${contradicted ? 'evidence-contradicted' : requirement.evidence_quote ? '' : 'evidence-missing'}`}>
         <span className="evidence-label">{evidenceLabel}</span>
         {quotes.length
           ? quotes.map((quote, index) => <blockquote key={`${index}-${quote}`}>“{quote}”</blockquote>)

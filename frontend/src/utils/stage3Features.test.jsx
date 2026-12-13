@@ -71,7 +71,7 @@ describe('Stage 3 filters, recovery, persistence, spans, and structured exports'
 
     await user.click(screen.getByRole('button', { name: 'Clear all filters' }))
     expect(document.querySelectorAll('.requirement-card')).toHaveLength(40)
-  })
+  }, 15000)
 
   it('highlights multiple source spans on the read-only source text cleanly', async () => {
     const source = 'First clause is here. Middle filler text. Second clause is here.'

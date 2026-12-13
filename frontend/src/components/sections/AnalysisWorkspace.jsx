@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useMemo, useState } from 'react'
 import Badge from '../common/Badge.jsx'
 import Button from '../common/Button.jsx'
+import NoticeBanner from '../common/NoticeBanner.jsx'
+import SectionHeader from '../common/SectionHeader.jsx'
 import RequirementList from '../requirements/RequirementList.jsx'
 import ClarificationQuestions from '../questions/ClarificationQuestions.jsx'
 import DeliverablesChecklist from '../checklist/DeliverablesChecklist.jsx'
@@ -139,8 +141,17 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
   const confirmedCount = analysis.requirements.filter((item) => item.status === 'confirmed').length
   const unclearCount = analysis.requirements.filter((item) => item.status === 'unclear').length
   const missingCount = analysis.requirements.filter((item) => item.status === 'missing').length
+  const contradictedCount = analysis.requirements.filter((item) => item.verification_outcome === 'contradicted').length
+  const flaggedCount = analysis.requirements.filter((item) => item.needs_human_review || item.verification_outcome === 'contradicted').length
+  const blockingQuestionsCount = analysis.clarification_questions.filter((item) => item.priority === 'blocking').length
+  const deliverablesDoneCount = analysis.deliverables.filter((item) => completed.has(item.id)).length
+  const activeHighlightRanges = useMemo(
+    () => normalizeHighlightRanges(sourceRequest, highlightedTarget),
+    [sourceRequest, highlightedTarget],
+  )
   const mode = modeInfo[analysis.execution_mode] || modeInfo.demo
   const modeWarning = analysis.mode_warning
+  const fallbackStageNote = describeFallbackStage(analysis)
   const requirementTitles = new Map(analysis.requirements.map((item) => [item.id, item.title]))
 
   function handleReviewChange(id, nextReview) {
@@ -190,60 +201,160 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
 
   return (
     <section className="analysis-section page-width" id="analysis-results" ref={ref} aria-labelledby="analysis-title">
-      <div className="analysis-title-row">
-        <div><p className="eyebrow">REVIEW WORKSPACE</p><h2 id="analysis-title">Your brief, before the build.</h2><p className="analysis-subtitle">Review each statement against the original request before treating it as project scope.</p></div>
-        <div className="analysis-actions">
-          <Badge tone={mode.tone}>{mode.label}</Badge>
-          {isPreviewSession && onExitPreview && (
-            <Button variant="quiet" onClick={onExitPreview}>
+      <SectionHeader
+        eyebrow={isPreviewSession ? 'INTERACTIVE SAMPLE' : 'REVIEW WORKSPACE'}
+        title="Your brief, before the build."
+        titleId="analysis-title"
+        subtitle={isPreviewSession
+          ? 'Explore how BriefReady links client wording to verified requirements, open questions, and deliverables.'
+          : 'Verify extracted requirements against the original client message before committing scope.'}
+        className="analysis-title-row"
+        actions={(
+          <div className="analysis-actions">
+            <Badge tone={mode.tone}>{mode.label}</Badge>
+            <Button variant="quiet" size="sm" onClick={onStartNew}>
+              Start new analysis <span aria-hidden="true">↗</span>
+            </Button>
+          </div>
+        )}
+      />
+
+      {isPreviewSession && (
+        <NoticeBanner
+          tone="demo"
+          role="status"
+          title="Preview Demo Mode — Sample AI Document Analysis Workspace"
+          className="preview-demo-banner"
+          actions={onExitPreview ? (
+            <Button variant="primary" size="sm" onClick={onExitPreview}>
               {hasRealDraftBehindPreview ? 'Back to saved draft' : 'Exit demo preview'}
             </Button>
-          )}
-          <Button variant="quiet" onClick={onStartNew}>Start new analysis <span aria-hidden="true">↗</span></Button>
-        </div>
-      </div>
-      <div className={`execution-notice execution-${mode.tone}`} role="status">
-        <div>
-          <strong>{mode.message}</strong>
-          {analysis.summary && <p>{analysis.summary}</p>}
-          {modeWarning && <p className="mode-warning">{modeWarning}</p>}
-          {describeFallbackStage(analysis) && <p className="stage-fallback-note">{describeFallbackStage(analysis)}</p>}
-          <p className="local-storage-note">
-            {isPreviewSession
-              ? 'Preview demo stays temporary in memory and does not overwrite your saved browser draft.'
-              : `Your reviews, checklist ticks, and brief edits are saved locally in this browser only. No API keys are stored.${onClearSavedDraft ? ' Use Clear saved draft anytime for a fresh start.' : ''}`}
-          </p>
-        </div>
-        <div className="execution-meta-actions">
-          <span className="verification-mode">Verification: {analysis.verification_mode}</span>
-          {!isPreviewSession && onRetryAnalysis && (analysis.execution_mode === 'fallback' || analysis.demo_mode || Boolean(modeWarning)) && (
-            <Button type="button" variant="quiet" onClick={onRetryAnalysis} disabled={isRetrying}>
-              {isRetrying ? 'Retrying…' : 'Retry AI analysis'}
-            </Button>
-          )}
-        </div>
-      </div>
-      {retryError && (
-        <div className="validation-message validation-with-retry" role="alert">
-          <span>Retry failed while preserving your existing results: {retryError}</span>
-          {onRetryAnalysis && (
-            <button type="button" className="retry-inline-btn" onClick={onRetryAnalysis} disabled={isRetrying}>
-              Retry analysis
-            </button>
-          )}
-        </div>
+          ) : null}
+        >
+          {hasRealDraftBehindPreview
+            ? 'Showing pre-authored sample data. Your saved real browser draft is safely paused and will not be overwritten.'
+            : 'Showing pre-authored sample data (not an analysis of your own text). Any reviews or brief edits here stay in memory only.'}
+        </NoticeBanner>
       )}
-      <div className="overview-grid" aria-label="Requirement overview">
-        <OverviewCard label="Requirements reviewed" value={analysis.requirements.length} note={domainNames[analysis.domain] || analysis.domain} tone="neutral" />
-        <OverviewCard label="Confirmed" value={confirmedCount} note="Supported scope" tone="confirmed" />
-        <OverviewCard label="Unclear" value={unclearCount} note="Needs a more specific answer" tone="unclear" />
-        <OverviewCard label="Missing" value={missingCount} note="Not specified in the request" tone="missing" />
+
+      <NoticeBanner
+        tone={mode.tone}
+        role="status"
+        className={`execution-notice execution-${mode.tone}`}
+        title={mode.message}
+        actions={(
+          <div className="execution-meta-actions">
+            <span className="verification-mode">Verification: {analysis.verification_mode}</span>
+            {!isPreviewSession && onRetryAnalysis && (analysis.execution_mode === 'fallback' || analysis.demo_mode || Boolean(modeWarning)) && (
+              <Button type="button" variant="quiet" size="sm" onClick={onRetryAnalysis} disabled={isRetrying}>
+                {isRetrying ? 'Retrying…' : 'Retry AI analysis'}
+              </Button>
+            )}
+          </div>
+        )}
+      >
+        {(analysis.summary || modeWarning || fallbackStageNote) && (
+          <div className="execution-details">
+            {analysis.summary && <p>{analysis.summary}</p>}
+            {modeWarning && <p className="mode-warning">{modeWarning}</p>}
+            {fallbackStageNote && <p className="stage-fallback-note">{fallbackStageNote}</p>}
+          </div>
+        )}
+        <p className="local-storage-note">
+          {isPreviewSession
+            ? 'Preview demo stays in memory only and will not overwrite your saved browser draft.'
+            : `Reviews, checklist ticks, and brief edits save locally in this browser.${onClearSavedDraft ? ' Use Clear saved draft anytime to reset.' : ''}`}
+        </p>
+      </NoticeBanner>
+
+      {retryError && (
+        <NoticeBanner
+          tone="error"
+          role="alert"
+          className="workspace-retry-banner"
+          actions={onRetryAnalysis ? (
+            <Button type="button" variant="danger" size="sm" onClick={onRetryAnalysis} disabled={isRetrying}>
+              Retry analysis
+            </Button>
+          ) : null}
+        >
+          Retry failed while preserving your existing results: {retryError}
+        </NoticeBanner>
+      )}
+
+      <div className="overview-grid" aria-label="Requirement and scope overview">
+        <OverviewCard
+          label="Requirements"
+          value={analysis.requirements.length}
+          note={`${reviewSummary.reviewedCount} reviewed · ${domainNames[analysis.domain] || analysis.domain}`}
+          tone="neutral"
+        />
+        <OverviewCard
+          label="Confirmed"
+          value={confirmedCount}
+          note="Supported by source text"
+          tone="confirmed"
+        />
+        <OverviewCard
+          label="Unclear"
+          value={unclearCount}
+          note="Needs a specific answer"
+          tone="unclear"
+        />
+        <OverviewCard
+          label="Missing"
+          value={missingCount}
+          note="Not stated in request"
+          tone="missing"
+        />
+        <OverviewCard
+          label="Flagged & conflicts"
+          value={flaggedCount}
+          note={contradictedCount ? `${contradictedCount} contradicted in source` : 'No source conflicts flagged'}
+          tone={contradictedCount ? 'danger' : 'review'}
+        />
+        <OverviewCard
+          label="Open questions & deliverables"
+          value={analysis.clarification_questions.length}
+          note={`${blockingQuestionsCount} blocking · ${deliverablesDoneCount}/${analysis.deliverables.length} deliverables done`}
+          tone="neutral"
+        />
       </div>
+
       <div className="review-split">
         <section className="source-card" tabIndex={0} aria-labelledby="source-card-title">
-          <div className="source-heading"><div><span className="step-chip source-chip">SOURCE</span><h3 id="source-card-title">Original client request</h3></div><span className="source-lock">Read-only source</span></div>
+          <div className="source-heading">
+            <div>
+              <span className="step-chip source-chip" aria-hidden="true">SOURCE</span>
+              <h3 id="source-card-title">Original client request</h3>
+            </div>
+            <span className="source-lock">
+              {activeHighlightRanges.length
+                ? `${activeHighlightRanges.length} span${activeHighlightRanges.length > 1 ? 's' : ''} highlighted`
+                : 'Read-only source'}
+            </span>
+          </div>
+          {highlightedTarget ? (
+            <div className="source-highlight-toolbar">
+              <span className="source-highlight-status">
+                {activeHighlightRanges.length
+                  ? 'Matching source excerpt highlighted below'
+                  : 'Referenced quote could not be matched inside source'}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="source-clear-btn"
+                onClick={() => setHighlightedTarget(null)}
+              >
+                Clear source highlight
+              </Button>
+            </div>
+          ) : (
+            <p className="source-hint">Choose &ldquo;Show in source&rdquo; on any requirement card to highlight supporting wording.</p>
+          )}
           <blockquote>{renderSourceWithHighlight(sourceRequest, highlightedTarget)}</blockquote>
-          {highlightedTarget && <button type="button" className="reset-brief-link source-clear-btn" onClick={() => setHighlightedTarget(null)}>Clear source highlight</button>}
         </section>
         <RequirementList
           requirements={analysis.requirements}
@@ -263,6 +374,9 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
         originalBrief={reviewedBrief}
         domain={domainNames[analysis.domain] || analysis.domain}
         executionMode={analysis.execution_mode}
+        verificationMode={analysis.verification_mode}
+        analysisSummary={analysis.summary}
+        isPreviewSession={isPreviewSession}
         requirements={analysis.requirements}
         clarificationQuestions={analysis.clarification_questions}
         deliverables={analysis.deliverables}
@@ -271,6 +385,7 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
         requirementTitles={requirementTitles}
         reviewSummary={reviewSummary}
         hasManualBriefEdits={hasManualBriefEdits}
+        manualEditedFields={manualEditedFields}
         onSyncReviewsToBrief={applyReviewsIntoManualBrief}
         onSaveBrief={saveBrief}
         onStartNew={onStartNew}
@@ -282,8 +397,24 @@ const AnalysisWorkspace = forwardRef(function AnalysisWorkspace({
 })
 
 function OverviewCard({ label, value, note, tone }) {
-  const icon = { confirmed: '✓', unclear: '…', missing: '—', neutral: '◌' }[tone]
-  return <article className={`overview-card overview-${tone}`}><div className="overview-top"><span>{label}</span><span className="overview-icon" aria-hidden="true">{icon}</span></div><strong>{value}</strong><small>{note}</small></article>
+  const icon = {
+    confirmed: '✓',
+    unclear: '…',
+    missing: '—',
+    danger: '!',
+    review: '⚑',
+    neutral: '◌',
+  }[tone] || '◌'
+  return (
+    <article className={`overview-card overview-${tone}`}>
+      <div className="overview-top">
+        <span>{label}</span>
+        <span className="overview-icon" aria-hidden="true">{icon}</span>
+      </div>
+      <strong>{value}</strong>
+      <small>{note}</small>
+    </article>
+  )
 }
 
 export default AnalysisWorkspace

@@ -1,3 +1,5 @@
+import Button from '../common/Button.jsx'
+
 const filters = [
   ['all', 'All'], ['confirmed', 'Confirmed'], ['unclear', 'Unclear'], ['missing', 'Missing'],
 ]
@@ -21,7 +23,7 @@ export default function RequirementFilters({
       <div className="filter-list" role="group" aria-label="Filter requirements by status">
         {filters.map(([value, label]) => (
           <button
-            className={`filter-button ${active === value ? 'filter-active' : ''}`}
+            className={`filter-button ${active === value ? 'filter-active' : ''}`.trim()}
             type="button"
             aria-pressed={active === value}
             key={value}
@@ -43,7 +45,7 @@ export default function RequirementFilters({
               className="req-search-input"
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search title, wording, or source quote…"
+              placeholder="Search requirement title, wording, or quote…"
               aria-label="Search requirements"
             />
           </div>
@@ -87,9 +89,9 @@ export default function RequirementFilters({
             </>
           )}
           {hasActiveFilters && onClearAllFilters && (
-            <button type="button" className="reset-brief-link clear-filters-btn" onClick={onClearAllFilters}>
+            <Button type="button" variant="quiet" size="sm" className="clear-filters-btn" onClick={onClearAllFilters}>
               Clear filters
-            </button>
+            </Button>
           )}
         </div>
       )}

@@ -5,6 +5,7 @@ import HeroSection from './components/sections/HeroSection.jsx'
 import RequestInput from './components/sections/RequestInput.jsx'
 import AnalysisWorkspace from './components/sections/AnalysisWorkspace.jsx'
 import EmptyState from './components/common/EmptyState.jsx'
+import SectionHeader from './components/common/SectionHeader.jsx'
 import { useAnalysis } from './hooks/useAnalysis.js'
 
 export default function App() {
@@ -61,9 +62,16 @@ export default function App() {
 
   return (
     <>
-      <Navbar menuOpen={menuOpen} onMenuToggle={() => setMenuOpen((open) => !open)} onMenuClose={() => setMenuOpen(false)} onStart={focusRequest} executionMode={analysis?.execution_mode} />
+      <Navbar
+        menuOpen={menuOpen}
+        onMenuToggle={() => setMenuOpen((open) => !open)}
+        onMenuClose={() => setMenuOpen(false)}
+        onStart={focusRequest}
+        executionMode={analysis?.execution_mode}
+        hasResults={Boolean(analysis)}
+      />
       <main>
-        <HeroSection onStart={focusRequest} />
+        <HeroSection onStart={focusRequest} hasResults={Boolean(analysis)} />
         <RequestInput
           request={request}
           onRequestChange={setRequest}
@@ -72,7 +80,7 @@ export default function App() {
           isAnalyzing={isAnalyzing}
           error={error}
           onAnalyze={handleAnalyze}
-          onClear={handleReset}
+          onClear={() => setRequest('')}
           onLoadExample={loadExample}
           onPreviewDemo={handlePreviewDemo}
           hasSavedDraft={hasSavedDraft}
@@ -112,7 +120,13 @@ export default function App() {
           </section>
         ) : <div className="empty-results page-width"><EmptyState title="Your review starts with the source" text="Paste a client request, choose its domain, and submit it to the BriefReady backend. Gemini is optional; local fallback keeps the core workflow available." /></div>}
         <section className="how-section page-width" id="how-it-works" aria-labelledby="how-heading">
-          <div className="section-intro"><p className="eyebrow">A CLEARER START</p><h2 id="how-heading">From first message to first conversation.</h2><p>BriefReady is designed to make open decisions visible before they turn into project assumptions.</p></div>
+          <SectionHeader
+            eyebrow="A CLEARER START"
+            title="From first message to first conversation."
+            titleId="how-heading"
+            subtitle="BriefReady is designed to make open decisions visible before they turn into project assumptions."
+            className="section-intro"
+          />
           <div className="how-grid">
             <HowStep number="01" title="Bring the request" text="Paste the client’s original words and keep the source in view." />
             <HowStep number="02" title="Set the context" text="Choose Web Development, Mobile Applications, or AI/Data Science." />
@@ -121,7 +135,7 @@ export default function App() {
           </div>
         </section>
       </main>
-      <Footer />
+      <Footer hasResults={Boolean(analysis)} />
     </>
   )
 }

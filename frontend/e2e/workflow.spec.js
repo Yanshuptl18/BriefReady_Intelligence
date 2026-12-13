@@ -46,7 +46,7 @@ function pdfTextContent(buffer) {
     }
     offset = end + 9
   }
-  return content.join('\n')
+  return content.join('\n').replace(/\\([()\\])/g, '$1')
 }
 
 test.beforeEach(async ({ page }) => {
@@ -149,6 +149,8 @@ test('edits, saves, cancels, resets, copies, and exports the edited brief', asyn
   const pdf = await readFile(path)
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
   expect(pdf.toString('latin1')).toMatch(/\/Type \/Pages/)
+  const shortPages = pdf.toString('latin1').match(/\/Count\s+(\d+)/)?.[1]
+  console.log(`PDF Scenario (Short edited fallback): pages=${shortPages}, bytes=${pdf.length}`)
 
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: /Reset to generated/ }).click()
@@ -326,8 +328,7 @@ test('long source card is keyboard-focusable, keyboard-scrollable, highlights sp
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('PageDown')
-  const afterScroll = await sourceCard.evaluate((el) => el.scrollTop)
-  expect(afterScroll).toBeGreaterThan(beforeScroll)
+  await expect.poll(async () => sourceCard.evaluate((el) => el.scrollTop)).toBeGreaterThan(beforeScroll)
 
   // Verify existing source highlighting and desktop/mobile layout remain intact
   await page.getByRole('button', { name: 'Show in source' }).first().click()
@@ -339,4 +340,209 @@ test('long source card is keyboard-focusable, keyboard-scrollable, highlights sp
   await page.setViewportSize({ width: 390, height: 844 })
   const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
   expect(mobileOverflow).toBe(true)
+})
+
+test('Phase B main shell, straightened hero, tablet health visibility, and input view stay responsive across viewports', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+
+  // Straightened preview card and request workspace visible on 1280x800 first screen
+  const heroMetrics = await page.evaluate(() => {
+    const preview = document.querySelector('.preview-card')
+    const workspaceTitle = document.querySelector('#workspace-title')
+    return {
+      transform: preview ? getComputedStyle(preview).transform : null,
+      workspaceTop: workspaceTitle ? workspaceTitle.getBoundingClientRect().top : null,
+      viewportHeight: window.innerHeight,
+    }
+  })
+  expect(heroMetrics.transform === 'none' || heroMetrics.transform === 'matrix(1, 0, 0, 1, 0, 0)').toBe(true)
+  expect(heroMetrics.workspaceTop).not.toBeNull()
+  expect(heroMetrics.workspaceTop).toBeLessThan(heroMetrics.viewportHeight)
+
+  // Compact health status remains visible on tablet (768px) and mobile hamburger toggles properly
+  await page.setViewportSize({ width: 768, height: 900 })
+  await expect(page.locator('.nav-health .health')).toBeVisible()
+  await page.getByRole('button', { name: 'Open navigation menu' }).click()
+  await expect(page.locator('#primary-navigation')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Open navigation menu' })).toHaveAttribute('aria-expanded', 'false')
+
+  for (const width of [1440, 1280, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+    expect(noOverflow, `input page horizontal overflow at ${width}px`).toBe(true)
+  }
+})
+
+test('Phase C workspace metrics, clarification copy, deliverables progress, brief edit indicators, and zero Axe violations', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await mockAnalysis(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await analyze(page)
+
+  // Summary metrics visible
+  const overview = page.getByLabel('Requirement and scope overview')
+  await expect(overview.getByText('Flagged & conflicts')).toBeVisible()
+  await expect(overview.getByText('Open questions & deliverables')).toBeVisible()
+
+  // Copy questions action
+  await page.getByRole('button', { name: 'Copy questions' }).click()
+  await expect(page.getByText(/Copied 1 question to clipboard/i)).toBeVisible()
+  await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toContain('What budget range should we plan around?')
+
+  // Deliverables immediate progress update
+  await page.getByRole('checkbox', { name: /Business website/i }).check()
+  await expect(page.locator('.progress-caption')).toContainText('1 of 1 deliverables completed · 100%')
+
+  // Edited brief section badge without duplicating paragraph nodes
+  await page.getByRole('button', { name: /Edit brief/i }).click()
+  await page.getByRole('textbox', { name: 'Budget' }).fill('$4,500 fixed Phase 1 estimate.')
+  await page.getByRole('button', { name: /Save changes/i }).click()
+  await expect(page.locator('.brief-field-budget.brief-field-edited')).toBeVisible()
+
+  // Full Axe check (all severities) on desktop results & mobile results (390px)
+  const desktopAxe = await new AxeBuilder({ page }).analyze()
+  expect(desktopAxe.violations, JSON.stringify(desktopAxe.violations, null, 2)).toEqual([])
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileAxe = await new AxeBuilder({ page }).analyze()
+  expect(mobileAxe.violations, JSON.stringify(mobileAxe.violations, null, 2)).toEqual([])
+  const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  expect(mobileOverflow).toBe(true)
+})
+
+test('Phase D exports structured multi-section A4 PDFs with KPI overview, evidence register, grouped questions, deliverables, and continuation headers', async ({ page }, testInfo) => {
+  // Scenario 1: Preview Demo PDF export
+  await page.goto('/')
+  await page.getByRole('button', { name: /Preview demo/ }).click()
+  const demoDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Download PDF/ }).click()
+  const demoDownload = await demoDownloadPromise
+  const demoBuffer = await readFile(await demoDownload.path())
+  const demoText = pdfTextContent(demoBuffer)
+  const demoPages = demoBuffer.toString('latin1').match(/\/Count\s+(\d+)/)?.[1]
+  console.log(`PDF Scenario (Preview Demo): pages=${demoPages}, bytes=${demoBuffer.length}`)
+  expect(Number(demoPages)).toBeGreaterThanOrEqual(2)
+  expect(demoText).toContain('Demonstration sample')
+  expect(demoText).toContain('TOTAL REQUIREMENTS')
+  expect(demoText).toContain('REQUIREMENT & EVIDENCE REGISTER')
+  expect(demoText).toContain('CLARIFICATION QUESTIONS')
+  expect(demoText).toContain('DELIVERABLES CHECKLIST')
+
+  // Scenario 2: Rich multi-requirement AI analysis with completed deliverables & manual brief edits
+  const manyRequirements = Array.from({ length: 16 }, (_, idx) => ({
+    id: `req-${idx + 1}`,
+    title: `Capability ${idx + 1}`,
+    description: `System must provide verified capability number ${idx + 1} with deterministic error handling and responsive UI.`,
+    category: ['functional', 'non_functional', 'integration', 'constraint'][idx % 4],
+    status: idx % 5 === 0 ? 'unclear' : idx % 7 === 0 ? 'missing' : 'confirmed',
+    verification_outcome: idx % 5 === 0 ? 'partially_supported' : idx % 7 === 0 ? 'insufficient_evidence' : 'supported',
+    evidence_quote: idx % 7 === 0 ? null : `Client requested capability number ${idx + 1} in the scope message.`,
+    evidence_match_type: idx % 7 === 0 ? 'none' : 'exact',
+    confidence: 0.91,
+    needs_human_review: idx % 5 === 0,
+  }))
+  const manyQuestions = Array.from({ length: 6 }, (_, idx) => ({
+    id: `q-${idx + 1}`,
+    question: `Clarify acceptance target for capability ${idx + 1}?`,
+    priority: idx < 2 ? 'blocking' : idx < 4 ? 'important' : 'minor',
+    reason: `Required before finalizing sprint ${idx + 1}.`,
+    expected_clarification: 'Measurable threshold or owner decision.',
+    related_requirement_id: `req-${idx + 1}`,
+  }))
+  const manyDeliverables = Array.from({ length: 5 }, (_, idx) => ({
+    id: `del-${idx + 1}`,
+    title: `Deliverable package ${idx + 1}`,
+    description: `Complete implementation and verification for package ${idx + 1}.`,
+    completed: false,
+    priority: idx === 0 ? 'blocking' : 'important',
+    needs_confirmation: idx % 2 === 0,
+    related_requirement_ids: [`req-${idx + 1}`],
+  }))
+
+  await mockAnalysis(page, {
+    ...analysisResponse,
+    analysis_id: 'rich-pdf-test',
+    execution_mode: 'ai',
+    verification_mode: 'semantic',
+    demo_mode: false,
+    mode_warning: null,
+    requirements: manyRequirements,
+    clarification_questions: manyQuestions,
+    deliverables: manyDeliverables,
+    project_brief: {
+      ...analysisResponse.project_brief,
+      timeline: '8 weeks MVP launch',
+      budget: '$18,000 target envelope',
+    },
+  })
+
+  await page.getByRole('button', { name: /Start new analysis/ }).first().click()
+  await analyze(page, 'Need a full 16-capability multi-module commerce platform.')
+  await page.getByRole('checkbox', { name: /Deliverable package 1/i }).check()
+  await page.getByRole('button', { name: /Edit brief/i }).click()
+  await page.getByRole('textbox', { name: 'Budget' }).fill('$20,000 revised Phase 1 cap.')
+  await page.getByRole('button', { name: /Save changes/i }).click()
+
+  const richDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Download PDF/ }).click()
+  const richDownload = await richDownloadPromise
+  const richPath = await richDownload.path()
+  const richBuffer = await readFile(richPath)
+  const richText = pdfTextContent(richBuffer)
+  const richPages = richBuffer.toString('latin1').match(/\/Count\s+(\d+)/)?.[1]
+  console.log(`PDF Scenario (16 reqs AI reviewed+edited): pages=${richPages}, bytes=${richBuffer.length}`)
+
+  expect(Number(richPages)).toBeGreaterThanOrEqual(3)
+  expect(richText).toContain('Reviewed scoping draft')
+  expect(richText).toContain('AI-assisted')
+  expect(richText).toContain('$20,000 revised Phase 1 cap.')
+  expect(richText).toContain('[Edited]')
+  expect(richText).toContain('Capability 16')
+  expect(richText).toContain('(continued)')
+  expect(richText).toContain('1 of 5 completed (20%)')
+  expect(richText).toContain('[DONE] Deliverable package 1')
+  expect(richText).toContain('[OPEN] Deliverable package 2')
+  expect(richText).toContain(`Page 1 of ${richPages}`)
+  expect(richText).toContain(`Page ${richPages} of ${richPages}`)
+  await copyFile(richPath, testInfo.outputPath('rich-brief-phase-d.pdf'))
+})
+
+test('Phase E judge Preview Demo workflow renders AI platform sample, banner, contradiction spans, passes Axe, and stays responsive', async ({ page }) => {
+  await page.route('**/api/v1/analyze', (route) => route.abort('failed'))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+
+  // Load Preview Demo without any login or backend dependency
+  await page.getByRole('button', { name: /Preview demo/i }).click()
+  await expect(page.getByText('Preview Demo Mode — Sample AI Document Analysis Workspace')).toBeVisible()
+  await expect(page.getByLabel(/Project domain/)).toHaveValue('ai_data_science')
+  await expect(page.locator('.checklist-panel .progress-caption')).toContainText('1 of 5 deliverables completed · 20%')
+
+  // Highlight multi-span contradiction inside sticky source card
+  const conflictCard = page.locator('.requirement-card', { hasText: 'Public auditor access without login' })
+  await conflictCard.getByRole('button', { name: 'Show in source' }).click()
+  await expect(page.locator('.source-card blockquote mark.source-highlight')).toHaveCount(2)
+  await expect(page.getByText('2 spans highlighted')).toBeVisible()
+
+  // Verify keyboard accessibility and zero Axe violations in Preview Demo across desktop & mobile
+  const demoDesktopAxe = await new AxeBuilder({ page }).analyze()
+  expect(demoDesktopAxe.violations, JSON.stringify(demoDesktopAxe.violations, null, 2)).toEqual([])
+
+  for (const width of [1440, 1280, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+    expect(noOverflow, `Preview Demo horizontal overflow at ${width}px`).toBe(true)
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const demoMobileAxe = await new AxeBuilder({ page }).analyze()
+  expect(demoMobileAxe.violations, JSON.stringify(demoMobileAxe.violations, null, 2)).toEqual([])
+
+  // Confirm Exit demo preview returns clean workspace without writing localStorage
+  await page.getByRole('button', { name: 'Exit demo preview' }).click()
+  await expect(page.locator('#brief-title')).toHaveCount(0)
+  expect(await page.evaluate(() => window.localStorage.getItem('briefready.workspaceDraft.v1'))).toBeNull()
 })

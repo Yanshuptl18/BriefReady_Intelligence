@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
+import Button from '../common/Button.jsx'
+import EmptyState from '../common/EmptyState.jsx'
+import SectionHeader from '../common/SectionHeader.jsx'
 import RequirementCard from './RequirementCard.jsx'
 import RequirementFilters from './RequirementFilters.jsx'
-import EmptyState from '../common/EmptyState.jsx'
 import { getReviewedRequirement, summarizeReviews } from '../../utils/requirementReview.js'
 
 const categoryNames = {
@@ -84,11 +86,13 @@ export default function RequirementList({
   return (
     <section className="requirements-section" aria-labelledby="requirements-title">
       <div className="section-title-row">
-        <div>
-          <p className="eyebrow">EVIDENCE REVIEW</p>
-          <h3 id="requirements-title">Requirements</h3>
-          <p>Requirement status, evidence verification, and your review decisions are kept separate.</p>
-        </div>
+        <SectionHeader
+          eyebrow="EVIDENCE REVIEW"
+          title="Requirements"
+          titleId="requirements-title"
+          headingLevel={3}
+          subtitle="Requirement status, evidence verification, and your review decisions remain separate."
+        />
         <RequirementFilters
           active={activeFilter}
           onChange={setActiveFilter}
@@ -115,12 +119,12 @@ export default function RequirementList({
         <div className="review-summary-bar" role="status" aria-live="polite">
           <span>
             <strong>Review progress:</strong> {reviewSummary.reviewedCount} of {reviewSummary.total} reviewed
-            {reviewSummary.reviewedCount > 0 && ` (${reviewSummary.accepted} accepted, ${reviewSummary.clarification} clarification, ${reviewSummary.rejected} rejected, ${reviewSummary.edited} edited)`}
+            {reviewSummary.reviewedCount > 0 && ` · ${reviewSummary.accepted} accepted, ${reviewSummary.clarification} clarification, ${reviewSummary.rejected} rejected, ${reviewSummary.edited} edited`}
           </span>
           {reviewSummary.reviewedCount > 0 && onResetAllReviews && (
-            <button type="button" className="reset-brief-link" onClick={onResetAllReviews}>
+            <Button type="button" variant="quiet" size="sm" onClick={onResetAllReviews}>
               Reset all reviews
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -165,12 +169,16 @@ export default function RequirementList({
         </div>
       ) : (
         <div className="empty-filter-wrapper">
-          <EmptyState headingLevel={4} title="No requirements match these filters" text="Try clearing search keywords or switching category, status, or review filters." />
-          {hasActiveFilters && (
-            <button type="button" className="review-btn review-btn-primary" onClick={clearAllFilters}>
-              Clear all filters
-            </button>
-          )}
+          <EmptyState
+            headingLevel={4}
+            title="No requirements match these filters"
+            text="Try clearing search keywords or switching category, status, or review filters."
+            actions={hasActiveFilters ? (
+              <Button type="button" variant="primary" size="sm" onClick={clearAllFilters}>
+                Clear all filters
+              </Button>
+            ) : null}
+          />
         </div>
       )}
     </section>

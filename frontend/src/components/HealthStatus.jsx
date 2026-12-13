@@ -16,16 +16,23 @@ export default function HealthStatus() {
     return () => { active = false }
   }, [])
 
-  const label = {
-    checking: 'Checking backend',
-    connected: 'Backend connected',
-    unavailable: 'Backend unavailable',
+  const statusCopy = {
+    checking: { full: 'Checking backend', compact: 'Checking' },
+    connected: { full: 'Backend connected', compact: 'Connected' },
+    unavailable: { full: 'Backend unavailable', compact: 'Offline' },
   }[status]
 
   return (
-    <span className={`health health-${status}`} role="status" aria-live="polite">
+    <span
+      className={`health health-${status}`}
+      role="status"
+      aria-live="polite"
+      aria-label={statusCopy.full}
+      title={statusCopy.full}
+    >
       <span className="health-dot" aria-hidden="true" />
-      {label}
+      <span className="health-text-full">{statusCopy.full}</span>
+      <span className="health-text-compact" aria-hidden="true">{statusCopy.compact}</span>
     </span>
   )
 }

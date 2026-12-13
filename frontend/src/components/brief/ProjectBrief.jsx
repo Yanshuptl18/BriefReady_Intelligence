@@ -10,7 +10,10 @@ import {
 } from '../../utils/formatBrief.js'
 import { exportBriefPdf } from '../../utils/exportBriefPdf.js'
 import { formatReviewSummaryLine } from '../../utils/requirementReview.js'
+import Badge from '../common/Badge.jsx'
 import Button from '../common/Button.jsx'
+import NoticeBanner from '../common/NoticeBanner.jsx'
+import SectionHeader from '../common/SectionHeader.jsx'
 
 function sameBrief(left, right) {
   return BRIEF_FIELDS.every(({ key }) => String(left?.[key] ?? '') === String(right?.[key] ?? ''))
@@ -21,6 +24,9 @@ export default function ProjectBrief({
   originalBrief,
   domain,
   executionMode,
+  verificationMode = '',
+  analysisSummary = '',
+  isPreviewSession = false,
   requirements = [],
   clarificationQuestions = [],
   deliverables = [],
@@ -28,6 +34,7 @@ export default function ProjectBrief({
   requirementReviews = {},
   reviewSummary = null,
   hasManualBriefEdits = false,
+  manualEditedFields = [],
   onSyncReviewsToBrief,
   onSaveBrief,
   onStartNew,
@@ -111,7 +118,22 @@ export default function ProjectBrief({
 
   async function downloadPdf() {
     try {
-      const filename = await exportBriefPdf(current, { domain, executionMode, reviewSummary })
+      const filename = await exportBriefPdf(current, {
+        domain,
+        executionMode,
+        verificationMode,
+        analysisSummary,
+        isPreviewSession,
+        reviewSummary,
+        requirements,
+        clarificationQuestions,
+        deliverables,
+        completedIds,
+        requirementReviews,
+        hasManualBriefEdits: hasManualBriefEdits || hasLocalChanges,
+        manualEditedFields,
+        originalBrief,
+      })
       setCopyFeedback(`PDF downloaded: ${filename}`)
     } catch {
       setCopyFeedback('The PDF could not be generated in this browser. You can still copy the brief text.')
@@ -158,19 +180,33 @@ export default function ProjectBrief({
 
   return (
     <section className="brief-panel" aria-labelledby="brief-title">
-      <div className="brief-heading">
-        <div>
-          <p className="eyebrow">HUMAN-REVIEWED DRAFT</p>
-          <h3 id="brief-title">Project Brief</h3>
-          <p>Edit this copy in your browser. Backend results stay unchanged.{reviewSummaryLine ? ` ${reviewSummaryLine}.` : ''}</p>
-        </div>
-        <span className="brief-draft-tag">{executionModeLabel(executionMode)} · DRAFT</span>
-      </div>
+      <SectionHeader
+        eyebrow="HUMAN-REVIEWED DRAFT"
+        title="Project Brief"
+        titleId="brief-title"
+        headingLevel={3}
+        subtitle={`Edit any section locally in this browser.${reviewSummaryLine ? ` ${reviewSummaryLine}.` : ''}`}
+        className="brief-heading"
+        actions={(
+          <div className="brief-status-tags">
+            {hasLocalChanges && <Badge tone="ai">Locally edited</Badge>}
+            <span className="brief-draft-tag">{executionModeLabel(executionMode)} · DRAFT</span>
+          </div>
+        )}
+      />
       {hasManualBriefEdits && reviewSummary?.reviewedCount > 0 && onSyncReviewsToBrief && (
-        <div className="brief-sync-note">
-          <span>Requirement review updates are available while keeping your manual brief edits safe.</span>
-          <button type="button" className="reset-brief-link" onClick={onSyncReviewsToBrief}>Apply requirement reviews to brief</button>
-        </div>
+        <NoticeBanner
+          tone="warning"
+          role="status"
+          className="brief-sync-note"
+          actions={(
+            <Button type="button" variant="quiet" size="sm" onClick={onSyncReviewsToBrief}>
+              Apply requirement reviews to brief
+            </Button>
+          )}
+        >
+          Requirement review updates are available while keeping your manual brief edits safe.
+        </NoticeBanner>
       )}
       {editing ? (
         <form className="brief-editor" onSubmit={saveChanges}>
@@ -203,9 +239,14 @@ export default function ProjectBrief({
           {BRIEF_FIELDS.map(({ key, label }) => {
             const value = savedBrief[key] || 'To be confirmed.'
             const isTbc = value.trim() === 'To be confirmed.'
+            const isFieldEdited = manualEditedFields.includes(key) || value !== String(originalBrief?.[key] ?? '')
             return (
-              <article className={`brief-field brief-field-${key}`} key={key}>
-                <h4>{label}</h4>
+              <article className={`brief-field brief-field-${key} ${isFieldEdited ? 'brief-field-edited' : ''}`.trim()} key={key}>
+                <div className="brief-field-head">
+                  <h4>{label}</h4>
+                  {isFieldEdited && <Badge tone="ai">Edited</Badge>}
+                  {isTbc && <Badge tone="missing">Pending confirmation</Badge>}
+                </div>
                 <p className={isTbc ? 'brief-value-tbc' : ''}>{value}</p>
               </article>
             )
@@ -213,34 +254,42 @@ export default function ProjectBrief({
         </div>
       )}
       <div className="brief-actions">
-        <div className="brief-actions-left">
-          {editing ? (
-            <Button type="button" variant="quiet" onClick={resetBrief}>Reset to generated</Button>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="quiet"
-                onClick={() => {
-                  setDraft({ ...savedBrief })
-                  setEditing(true)
-                  setCopyFeedback('')
-                  setManualCopyText('')
-                }}
-              >
-                Edit brief <span aria-hidden="true">✎</span>
-              </Button>
-              <Button type="button" variant="quiet" onClick={resetBrief} disabled={!hasLocalChanges}>Reset to generated</Button>
-            </>
-          )}
+        <div className="brief-action-cluster">
+          <span className="brief-action-label">Edit &amp; session</span>
+          <div className="brief-actions-left">
+            {editing ? (
+              <Button type="button" variant="quiet" onClick={resetBrief}>Reset to generated</Button>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setDraft({ ...savedBrief })
+                    setEditing(true)
+                    setCopyFeedback('')
+                    setManualCopyText('')
+                  }}
+                >
+                  Edit brief <span aria-hidden="true">✎</span>
+                </Button>
+                <Button type="button" variant="quiet" onClick={resetBrief} disabled={!hasLocalChanges}>Reset to generated</Button>
+              </>
+            )}
+            <Button type="button" variant="quiet" onClick={onStartNew}>Start new analysis</Button>
+            {onClearSavedDraft && (
+              <Button type="button" variant="danger" onClick={onClearSavedDraft}>Clear saved draft</Button>
+            )}
+          </div>
         </div>
-        <div className="brief-actions-right">
-          {onClearSavedDraft && <Button type="button" variant="quiet" onClick={onClearSavedDraft}>Clear saved draft</Button>}
-          <Button type="button" variant="quiet" onClick={onStartNew}>Start new analysis</Button>
-          <Button type="button" variant="quiet" onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button>
-          <Button type="button" variant="quiet" onClick={downloadMarkdown}>Export Markdown</Button>
-          <Button type="button" variant="quiet" onClick={downloadJson}>Export JSON</Button>
-          <Button type="button" onClick={downloadPdf}>Download PDF <span aria-hidden="true">↓</span></Button>
+        <div className="brief-action-cluster brief-action-cluster-export">
+          <span className="brief-action-label">Share &amp; export</span>
+          <div className="brief-actions-right">
+            <Button type="button" variant="quiet" onClick={copyBrief}>Copy brief <span aria-hidden="true">⧉</span></Button>
+            <Button type="button" variant="quiet" onClick={downloadMarkdown}>Export Markdown</Button>
+            <Button type="button" variant="quiet" onClick={downloadJson}>Export JSON</Button>
+            <Button type="button" onClick={downloadPdf}>Download PDF <span aria-hidden="true">↓</span></Button>
+          </div>
         </div>
       </div>
       <p className="copy-feedback" role="status" aria-live="polite">{copyFeedback}</p>

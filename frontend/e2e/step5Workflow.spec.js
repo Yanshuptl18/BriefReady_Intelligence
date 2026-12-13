@@ -80,7 +80,7 @@ test('verifies select accessibility, scoped brief sync, and demo preview draft i
 
   // Opening Preview over an existing real draft preserves localStorage and restores via Back to saved draft
   await page.getByRole('button', { name: /Preview demo/ }).click()
-  await expect(page.getByRole('heading', { name: 'Online clothing storefront' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Document ingestion, obligation extraction, and Q&A' })).toBeVisible()
   await page.getByRole('button', { name: /Edit brief/ }).click()
   await page.getByLabel('Timeline').fill('Demo temporary edit')
   await page.getByRole('button', { name: /Save changes/ }).click()
