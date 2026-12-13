@@ -1,0 +1,21 @@
+{
+  "dataset": "PROMISE+",
+  "source_record_count": 3677,
+  "group_field": "project_id",
+  "split_seed": 20261206,
+  "split_record_counts": {
+    "development": 2942,
+    "held_out": 368,
+    "validation": 367
+  },
+  "unique_projects": 88,
+  "projects_spanning_splits": {},
+  "cross_split_exact_duplicate_count": 0,
+  "cross_split_exact_duplicate_pairs": [],
+  "cross_split_near_duplicate_threshold": 0.9,
+  "cross_split_near_duplicate_method": "rapidfuzz.fuzz.ratio",
+  "length_ratio_prefilter": 0.8,
+  "cross_split_near_duplicate_candidate_count": 0,
+  "cross_split_near_duplicate_candidates": [],
+  "limitations": "Near-duplicate candidates are character-similarity screening results, not semantic duplicate judgments."
+}

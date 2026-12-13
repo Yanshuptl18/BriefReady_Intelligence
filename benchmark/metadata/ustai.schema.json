@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UStAI source-faithful benchmark row",
+  "description": "Original UStAI annotations are preserved verbatim. Missing source labels remain missing, not negative. BriefReady annotation status is UNVERIFIED.",
+  "type": "object",
+  "required": [
+    "case_id",
+    "evaluation_track",
+    "source_name",
+    "source_url",
+    "license",
+    "source_row_number",
+    "split_group_id",
+    "split",
+    "source_abstract_id",
+    "source_model",
+    "original_text",
+    "source_annotations",
+    "annotation_status"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string"
+    },
+    "evaluation_track": {
+      "const": "ustai_user_story_quality_and_relations"
+    },
+    "source_name": {
+      "type": "string"
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "source_paper_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "license": {
+      "type": "string"
+    },
+    "original_record_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_row_number": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "split_group_id": {
+      "type": "string"
+    },
+    "split": {
+      "enum": [
+        "development",
+        "validation",
+        "held_out"
+      ]
+    },
+    "source_abstract_id": {
+      "type": "string"
+    },
+    "source_model": {
+      "type": "string"
+    },
+    "source_user_story_number": {
+      "type": "string"
+    },
+    "original_text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_annotations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "source_annotation_provenance": {
+      "type": "string"
+    },
+    "annotation_status": {
+      "const": "UNVERIFIED"
+    }
+  }
+}

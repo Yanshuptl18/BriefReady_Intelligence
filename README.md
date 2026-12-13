@@ -59,7 +59,7 @@ BriefReady_Intelligence/
 │   ├── e2e/                # Playwright end-to-end and accessibility tests
 │   ├── .env.example
 │   └── package.json
-├── benchmark/              # Evaluation scripts and datasets
+├── benchmark/              # Evaluation scripts, dataset metadata, and test fixtures
 ├── .env.example            # Backend environment template
 ├── pytest.ini
 ├── render.yaml             # Render backend deployment config
@@ -163,3 +163,13 @@ Pop-Location
 - **Deterministic fallback scope:** When running without Gemini, rule-based extraction and conflict checks can miss nuanced phrasing compared with an LLM.
 - **Client-side PDF font support:** Standard `jsPDF` Helvetica fonts transliterate common symbols and replace unsupported non-Latin characters or emoji with an omission notice; PDFs are untagged visual documents. Use Markdown, JSON, or copy text for complete UTF-8 output.
 - **Free-tier backend cold starts:** Idle Render instances may take several seconds to wake on the first request, and local rate-limit counters reset on container restart.
+
+## Future Roadmap
+
+The following enhancements are planned for future development and are not implemented in the current release:
+
+- **Database-backed persistence:** Move project drafts, requirement reviews, and brief revisions from browser `localStorage` to persistent server storage.
+- **Team collaboration and shared project briefs:** Support multi-user accounts, shared workspace links, and collaborative requirement sign-off.
+- **Improved semantic verification and conflict detection:** Strengthen cross-sentence inference, nuanced conflict detection, and multilingual request handling.
+- **Improved multilingual PDF support and accessible exports:** Embed UTF-8 fonts and tagged PDF structure alongside Markdown and JSON exports.
+- **Production monitoring and reliability:** Add persistent rate limiting, structured observability, and always-warm backend hosting.

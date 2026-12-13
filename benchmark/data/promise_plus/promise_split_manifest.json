@@ -1,0 +1,867 @@
+{
+  "split_seed": 20261206,
+  "group_field": "project_id plus transitive cross-project near-duplicate components",
+  "split_fractions_target": {
+    "development": 0.8,
+    "validation": 0.1,
+    "held_out": 0.1
+  },
+  "split_record_counts": {
+    "development": 2942,
+    "validation": 367,
+    "held_out": 368
+  },
+  "unique_projects": 88,
+  "project_component_count": 80,
+  "project_assignments": {
+    "1": "development",
+    "10": "development",
+    "11": "development",
+    "12": "development",
+    "13": "development",
+    "14": "development",
+    "15": "development",
+    "16": "held_out",
+    "17": "development",
+    "18": "development",
+    "19": "development",
+    "2": "development",
+    "20": "development",
+    "21": "validation",
+    "22": "development",
+    "23": "development",
+    "24": "development",
+    "25": "development",
+    "26": "development",
+    "27": "validation",
+    "28": "development",
+    "29": "development",
+    "3": "development",
+    "30": "development",
+    "31": "development",
+    "32": "development",
+    "33": "held_out",
+    "34": "development",
+    "35": "development",
+    "36": "development",
+    "37": "development",
+    "38": "development",
+    "39": "held_out",
+    "4": "development",
+    "40": "development",
+    "42": "development",
+    "43": "development",
+    "45": "validation",
+    "46": "development",
+    "47": "development",
+    "48": "development",
+    "49": "development",
+    "5": "development",
+    "50": "held_out",
+    "51": "development",
+    "52": "validation",
+    "53": "development",
+    "54": "held_out",
+    "55": "development",
+    "56": "development",
+    "57": "development",
+    "58": "development",
+    "59": "development",
+    "6": "development",
+    "60": "held_out",
+    "61": "held_out",
+    "62": "development",
+    "63": "development",
+    "64": "held_out",
+    "65": "development",
+    "66": "development",
+    "67": "development",
+    "68": "development",
+    "69": "development",
+    "7": "held_out",
+    "70": "validation",
+    "71": "validation",
+    "72": "held_out",
+    "73": "development",
+    "74": "held_out",
+    "75": "validation",
+    "76": "development",
+    "77": "development",
+    "78": "development",
+    "79": "development",
+    "8": "development",
+    "80": "held_out",
+    "81": "development",
+    "82": "development",
+    "83": "development",
+    "84": "development",
+    "85": "development",
+    "86": "development",
+    "87": "development",
+    "88": "development",
+    "89": "development",
+    "9": "development",
+    "90": "development"
+  },
+  "near_duplicate_threshold": 0.9,
+  "near_duplicate_method": "rapidfuzz.fuzz.ratio when installed, otherwise difflib.SequenceMatcher; normalized alphanumeric text; length ratio prefilter 0.80",
+  "near_duplicate_project_edges": [
+    {
+      "left_case_id": "PROMISEPLUS-0057",
+      "right_case_id": "PROMISEPLUS-0129",
+      "left_project_id": "2",
+      "right_project_id": "3",
+      "similarity": 0.90625
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0064",
+      "right_case_id": "PROMISEPLUS-0459",
+      "left_project_id": "2",
+      "right_project_id": "8",
+      "similarity": 0.91781
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0702",
+      "right_case_id": "PROMISEPLUS-0800",
+      "left_project_id": "29",
+      "right_project_id": "38",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0747",
+      "right_case_id": "PROMISEPLUS-0810",
+      "left_project_id": "33",
+      "right_project_id": "39",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0756",
+      "right_case_id": "PROMISEPLUS-2128",
+      "left_project_id": "34",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0757",
+      "right_case_id": "PROMISEPLUS-0911",
+      "left_project_id": "34",
+      "right_project_id": "46",
+      "similarity": 0.91667
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0757",
+      "right_case_id": "PROMISEPLUS-2107",
+      "left_project_id": "34",
+      "right_project_id": "67",
+      "similarity": 0.91667
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0758",
+      "right_case_id": "PROMISEPLUS-0903",
+      "left_project_id": "34",
+      "right_project_id": "46",
+      "similarity": 0.95652
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0758",
+      "right_case_id": "PROMISEPLUS-2104",
+      "left_project_id": "34",
+      "right_project_id": "67",
+      "similarity": 0.95652
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0759",
+      "right_case_id": "PROMISEPLUS-0901",
+      "left_project_id": "34",
+      "right_project_id": "46",
+      "similarity": 0.97409
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0759",
+      "right_case_id": "PROMISEPLUS-2114",
+      "left_project_id": "34",
+      "right_project_id": "67",
+      "similarity": 0.97409
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0761",
+      "right_case_id": "PROMISEPLUS-2119",
+      "left_project_id": "34",
+      "right_project_id": "67",
+      "similarity": 0.96335
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0875",
+      "right_case_id": "PROMISEPLUS-2127",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0876",
+      "right_case_id": "PROMISEPLUS-2116",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0877",
+      "right_case_id": "PROMISEPLUS-2146",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0878",
+      "right_case_id": "PROMISEPLUS-2159",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0879",
+      "right_case_id": "PROMISEPLUS-2186",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0880",
+      "right_case_id": "PROMISEPLUS-2161",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0881",
+      "right_case_id": "PROMISEPLUS-2193",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0882",
+      "right_case_id": "PROMISEPLUS-2202",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0883",
+      "right_case_id": "PROMISEPLUS-2195",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0884",
+      "right_case_id": "PROMISEPLUS-2196",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0885",
+      "right_case_id": "PROMISEPLUS-2197",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0886",
+      "right_case_id": "PROMISEPLUS-2198",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0887",
+      "right_case_id": "PROMISEPLUS-2199",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0888",
+      "right_case_id": "PROMISEPLUS-2200",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0889",
+      "right_case_id": "PROMISEPLUS-2201",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0890",
+      "right_case_id": "PROMISEPLUS-2126",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0891",
+      "right_case_id": "PROMISEPLUS-2203",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0892",
+      "right_case_id": "PROMISEPLUS-2125",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0893",
+      "right_case_id": "PROMISEPLUS-2105",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0894",
+      "right_case_id": "PROMISEPLUS-2123",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0895",
+      "right_case_id": "PROMISEPLUS-2205",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0896",
+      "right_case_id": "PROMISEPLUS-2130",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0897",
+      "right_case_id": "PROMISEPLUS-2109",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0898",
+      "right_case_id": "PROMISEPLUS-2112",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0899",
+      "right_case_id": "PROMISEPLUS-2111",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0900",
+      "right_case_id": "PROMISEPLUS-2110",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0901",
+      "right_case_id": "PROMISEPLUS-2114",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0902",
+      "right_case_id": "PROMISEPLUS-2124",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0903",
+      "right_case_id": "PROMISEPLUS-2104",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0904",
+      "right_case_id": "PROMISEPLUS-2106",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0905",
+      "right_case_id": "PROMISEPLUS-2113",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0906",
+      "right_case_id": "PROMISEPLUS-2115",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0907",
+      "right_case_id": "PROMISEPLUS-2129",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0908",
+      "right_case_id": "PROMISEPLUS-2120",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0909",
+      "right_case_id": "PROMISEPLUS-2121",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0910",
+      "right_case_id": "PROMISEPLUS-2122",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0911",
+      "right_case_id": "PROMISEPLUS-2107",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0912",
+      "right_case_id": "PROMISEPLUS-2204",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0913",
+      "right_case_id": "PROMISEPLUS-2108",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0914",
+      "right_case_id": "PROMISEPLUS-2213",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0915",
+      "right_case_id": "PROMISEPLUS-2170",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0916",
+      "right_case_id": "PROMISEPLUS-2171",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0917",
+      "right_case_id": "PROMISEPLUS-2172",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0918",
+      "right_case_id": "PROMISEPLUS-2173",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0919",
+      "right_case_id": "PROMISEPLUS-2174",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0920",
+      "right_case_id": "PROMISEPLUS-2176",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0921",
+      "right_case_id": "PROMISEPLUS-2177",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0922",
+      "right_case_id": "PROMISEPLUS-2169",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0923",
+      "right_case_id": "PROMISEPLUS-2178",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0924",
+      "right_case_id": "PROMISEPLUS-2214",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0925",
+      "right_case_id": "PROMISEPLUS-2180",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0926",
+      "right_case_id": "PROMISEPLUS-2182",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0927",
+      "right_case_id": "PROMISEPLUS-2189",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0928",
+      "right_case_id": "PROMISEPLUS-2183",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0929",
+      "right_case_id": "PROMISEPLUS-2184",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0930",
+      "right_case_id": "PROMISEPLUS-2185",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0931",
+      "right_case_id": "PROMISEPLUS-2179",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0932",
+      "right_case_id": "PROMISEPLUS-2168",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0933",
+      "right_case_id": "PROMISEPLUS-2175",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0934",
+      "right_case_id": "PROMISEPLUS-2166",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0935",
+      "right_case_id": "PROMISEPLUS-2212",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0936",
+      "right_case_id": "PROMISEPLUS-2167",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0937",
+      "right_case_id": "PROMISEPLUS-2215",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0938",
+      "right_case_id": "PROMISEPLUS-2209",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0939",
+      "right_case_id": "PROMISEPLUS-2208",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0940",
+      "right_case_id": "PROMISEPLUS-2207",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0941",
+      "right_case_id": "PROMISEPLUS-2206",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0942",
+      "right_case_id": "PROMISEPLUS-2210",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0943",
+      "right_case_id": "PROMISEPLUS-2211",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0944",
+      "right_case_id": "PROMISEPLUS-2190",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0945",
+      "right_case_id": "PROMISEPLUS-2191",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0946",
+      "right_case_id": "PROMISEPLUS-2188",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0947",
+      "right_case_id": "PROMISEPLUS-2187",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0948",
+      "right_case_id": "PROMISEPLUS-2163",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0949",
+      "right_case_id": "PROMISEPLUS-2164",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0950",
+      "right_case_id": "PROMISEPLUS-2165",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-0951",
+      "right_case_id": "PROMISEPLUS-2216",
+      "left_project_id": "46",
+      "right_project_id": "67",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1460",
+      "right_case_id": "PROMISEPLUS-1565",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 0.93651
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1461",
+      "right_case_id": "PROMISEPLUS-1571",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 0.98419
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1462",
+      "right_case_id": "PROMISEPLUS-1567",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1464",
+      "right_case_id": "PROMISEPLUS-1585",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1465",
+      "right_case_id": "PROMISEPLUS-1586",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1466",
+      "right_case_id": "PROMISEPLUS-1587",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1467",
+      "right_case_id": "PROMISEPLUS-1588",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1468",
+      "right_case_id": "PROMISEPLUS-1577",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1469",
+      "right_case_id": "PROMISEPLUS-1578",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1470",
+      "right_case_id": "PROMISEPLUS-1575",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1471",
+      "right_case_id": "PROMISEPLUS-1574",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1473",
+      "right_case_id": "PROMISEPLUS-1566",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 0.97049
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1474",
+      "right_case_id": "PROMISEPLUS-1573",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1475",
+      "right_case_id": "PROMISEPLUS-1570",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1476",
+      "right_case_id": "PROMISEPLUS-1569",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1479",
+      "right_case_id": "PROMISEPLUS-1558",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1481",
+      "right_case_id": "PROMISEPLUS-1568",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-1485",
+      "right_case_id": "PROMISEPLUS-1572",
+      "left_project_id": "58",
+      "right_project_id": "59",
+      "similarity": 1.0
+    },
+    {
+      "left_case_id": "PROMISEPLUS-3179",
+      "right_case_id": "PROMISEPLUS-3677",
+      "left_project_id": "81",
+      "right_project_id": "90",
+      "similarity": 0.96341
+    }
+  ],
+  "near_duplicate_project_edge_count": 108
+}

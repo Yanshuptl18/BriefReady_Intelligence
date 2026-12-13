@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BriefReady benchmark case",
+  "description": "Annotation drafts are not ground truth until human-reviewed and marked VERIFIED.",
+  "oneOf": [
+    {
+      "title": "Full workflow synthetic case",
+      "type": "object",
+      "required": [
+        "case_id",
+        "split",
+        "evaluation_track",
+        "source_type",
+        "source_name",
+        "original_text",
+        "domain",
+        "atomic_requirements",
+        "missing_information",
+        "expected_clarification_questions",
+        "expected_priority",
+        "expected_deliverables",
+        "annotation_status"
+      ],
+      "properties": {
+        "case_id": {
+          "type": "string"
+        },
+        "split_group_id": {
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "development",
+            "held_out"
+          ]
+        },
+        "evaluation_track": {
+          "const": "full_briefready_workflow"
+        },
+        "source_type": {
+          "enum": [
+            "synthetic_client_message",
+            "synthetic_adversarial_case",
+            "synthetic_complex_multi_domain_case"
+          ]
+        },
+        "source_name": {
+          "const": "BriefReady-authored synthetic examples"
+        },
+        "original_record_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "license": {
+          "const": "UNASSIGNED_SYNTHETIC"
+        },
+        "original_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "domain": {
+          "enum": [
+            "web_development",
+            "mobile_applications",
+            "ai_data_science"
+          ]
+        },
+        "atomic_requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "requirement_id",
+              "statement",
+              "category",
+              "evidence_quote",
+              "expected_status",
+              "expected_verification_outcome",
+              "polarity",
+              "needs_human_review"
+            ]
+          }
+        },
+        "conditional_requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "negated_requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "repeated_requirement_groups": {
+          "type": "array"
+        },
+        "contradictions": {
+          "type": "array"
+        },
+        "missing_information": {
+          "type": "array"
+        },
+        "expected_clarification_questions": {
+          "type": "array"
+        },
+        "expected_priority": {
+          "type": "array"
+        },
+        "expected_deliverables": {
+          "type": "array"
+        },
+        "annotation_method": {
+          "type": "string"
+        },
+        "annotation_status": {
+          "const": "UNVERIFIED"
+        }
+      }
+    },
+    {
+      "title": "PROMISE+ classification-only source row",
+      "type": "object",
+      "required": [
+        "case_id",
+        "evaluation_track",
+        "source_name",
+        "source_url",
+        "license",
+        "source_row_number",
+        "project_id",
+        "original_text",
+        "source_class_code",
+        "source_class_label",
+        "annotation_status"
+      ],
+      "properties": {
+        "case_id": {
+          "type": "string"
+        },
+        "evaluation_track": {
+          "const": "promise_plus_requirement_classification_only"
+        },
+        "source_type": {
+          "const": "licensed_public_dataset"
+        },
+        "source_url": {
+          "format": "uri"
+        },
+        "license": {
+          "const": "CC-BY-4.0"
+        },
+        "source_row_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "original_text": {
+          "type": "string"
+        },
+        "source_class_code": {
+          "enum": [
+            "A",
+            "F",
+            "FT",
+            "L",
+            "LF",
+            "MN",
+            "O",
+            "PE",
+            "PO",
+            "SC",
+            "SE",
+            "US"
+          ]
+        },
+        "source_class_label": {
+          "type": "string"
+        },
+        "annotation_status": {
+          "const": "UNVERIFIED"
+        }
+      }
+    }
+  ]
+}

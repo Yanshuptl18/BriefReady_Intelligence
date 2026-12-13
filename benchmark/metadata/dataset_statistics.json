@@ -1,0 +1,56 @@
+{
+  "generated_on": "2026-12-05",
+  "tracks": [
+    {
+      "evaluation_track": "full_briefready_workflow",
+      "record_count": 55,
+      "development_count": 44,
+      "held_out_count": 11,
+      "source_type_counts": {
+        "synthetic_adversarial_case": 15,
+        "synthetic_client_message": 30,
+        "synthetic_complex_multi_domain_case": 10
+      },
+      "annotation_status_counts": {
+        "UNVERIFIED": 55,
+        "VERIFIED": 0
+      },
+      "verified_real_world_full_workflow_cases": 0,
+      "remaining_cases_to_original_100_case_target": 45,
+      "held_out_method": "Eleven explicitly selected unique scenarios (5 realistic, 4 adversarial, 2 complex); split groups remain intact. No held-out case was used for tuning.",
+      "cross_split_near_duplicate_check": {
+        "method": "SequenceMatcher over casefolded alphanumeric text",
+        "threshold": 0.8,
+        "candidate_pairs": [],
+        "candidate_pair_count": 0
+      }
+    },
+    {
+      "evaluation_track": "promise_plus_requirement_classification_only",
+      "record_count": 3677,
+      "project_count": 88,
+      "class_counts": {
+        "A": 71,
+        "F": 2258,
+        "FT": 35,
+        "L": 209,
+        "LF": 89,
+        "MN": 75,
+        "O": 157,
+        "PE": 163,
+        "PO": 76,
+        "SC": 95,
+        "SE": 237,
+        "US": 212
+      },
+      "annotation_status_counts": {
+        "UNVERIFIED": 3677,
+        "VERIFIED": 0
+      },
+      "source_labels": "Retained verbatim from the source; original expert annotation is attributed to the dataset authors and has not been independently audited by BriefReady.",
+      "not_in_full_workflow_metrics": true
+    }
+  ],
+  "overall_verified_case_count": 0,
+  "not_a_100_verified_real_world_case_claim": true
+}

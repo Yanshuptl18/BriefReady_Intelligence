@@ -1,0 +1,127 @@
+{
+  "dataset": "UStAI",
+  "source_url": "https://huggingface.co/datasets/Asma/UStAI",
+  "paper_url": "https://doi.org/10.1145/3727582.3728689",
+  "source_sha256": "64ff690a13ebfdc0918572a8a9ab51f50f12e8bb519cda3573f8f6774243f9a7",
+  "source_bytes": 444871,
+  "source_record_count": 1260,
+  "field_names": [
+    "ID",
+    "Abstract",
+    "US_num",
+    "LLM",
+    "role_shorten",
+    "User story",
+    "Implied ethical needs",
+    "Non-Functional Requirements",
+    "atomic",
+    "minimal",
+    "Conceptually sound",
+    "Problem-oriented",
+    "Unambiguous",
+    "Conflict-free",
+    "Conflict-free, us",
+    "Estimatable",
+    "Independent",
+    "Unique",
+    "Unique, us",
+    "Meas-ends relation",
+    "Meas-ends relation, us"
+  ],
+  "group_count_by_abstract": 42,
+  "source_model_counts": {
+    "Gemini_1.5_flash": 420,
+    "Llama 3.1 70b": 420,
+    "O1_mini": 420
+  },
+  "split_seed": 20261206,
+  "split_group_method": "Deterministic shuffle of unique Abstract IDs; all rows for an abstract remain together.",
+  "split_record_counts": {
+    "development": 1020,
+    "validation": 120,
+    "held_out": 120
+  },
+  "split_group_counts": {
+    "development": 34,
+    "validation": 4,
+    "held_out": 4
+  },
+  "source_id_unique_count": 1258,
+  "duplicate_source_id_count": 2,
+  "duplicate_source_ids": {
+    "A10US8Ge": [
+      "A10",
+      "A10"
+    ],
+    "A9US9Ll": [
+      "A9",
+      "A9"
+    ]
+  },
+  "relationship_token_counts": {
+    "Unique, us": 365,
+    "Conflict-free, us": 88,
+    "Meas-ends relation, us": 926
+  },
+  "dangling_relationship_count": 9,
+  "dangling_relationships": [
+    {
+      "source_row": 420,
+      "field": "Meas-ends relation, us",
+      "target_id": "A14US2O1\nA14US7O1"
+    },
+    {
+      "source_row": 524,
+      "field": "Meas-ends relation, us",
+      "target_id": "1"
+    },
+    {
+      "source_row": 524,
+      "field": "Meas-ends relation, us",
+      "target_id": "7"
+    },
+    {
+      "source_row": 524,
+      "field": "Meas-ends relation, us",
+      "target_id": "9"
+    },
+    {
+      "source_row": 524,
+      "field": "Meas-ends relation, us",
+      "target_id": "10"
+    },
+    {
+      "source_row": 664,
+      "field": "Meas-ends relation, us",
+      "target_id": "9"
+    },
+    {
+      "source_row": 888,
+      "field": "Unique, us",
+      "target_id": "A30US2Ll2"
+    },
+    {
+      "source_row": 1202,
+      "field": "Meas-ends relation, us",
+      "target_id": "A41US5Ge\nA41US6Ge"
+    },
+    {
+      "source_row": 1203,
+      "field": "Meas-ends relation, us",
+      "target_id": "A41US5Ge\nA41US6Ge"
+    }
+  ],
+  "cross_abstract_relationship_count": 0,
+  "cross_abstract_relationships": [],
+  "cross_split_near_duplicate_threshold": 0.9,
+  "cross_split_near_duplicate_method": "difflib.SequenceMatcher over casefolded alphanumeric text; candidate screen only.",
+  "cross_split_near_duplicate_pair_count": 0,
+  "cross_split_near_duplicate_pairs": [],
+  "briefready_annotation_status_counts": {
+    "UNVERIFIED": 1260
+  },
+  "source_annotation_note": "Source QUS, NFR, ethics, and relationship values are retained verbatim. Missing values are not treated as negative labels.",
+  "source_annotations_are_claimed_as_human_annotated": true,
+  "independent_validation_scope": "100 stories; quality kappa 0.93, ethics kappa 0.88, NFR kappa 0.76 as reported by the paper; the validation rows are not identified in the CSV.",
+  "benchmark_scope_limit": "LLM-generated user stories for quality and relation tasks; not authentic client conversations and not a full BriefReady client-message workflow set."
+}

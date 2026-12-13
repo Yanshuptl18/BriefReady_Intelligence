@@ -1,0 +1,33 @@
+{
+  "dataset": "UStAI: Leveraging LLMs for User Stories in AI Systems",
+  "authors": [
+    "Asma Yamani",
+    "Malak Baslyman",
+    "Moataz Ahmed"
+  ],
+  "paper_doi": "10.1145/3727582.3728689",
+  "paper_url": "https://doi.org/10.1145/3727582.3728689",
+  "dataset_card_url": "https://huggingface.co/datasets/Asma/UStAI",
+  "repository_url": "https://github.com/asmayamani/UStAI",
+  "dataset_version": "Hugging Face main at download; commit b6afd5d (verified file page)",
+  "published": "2025",
+  "license": "Apache-2.0 (as declared by the Hugging Face dataset card)",
+  "file_manifest": [
+    {
+      "filename": "UStAI-annotated_V2.csv",
+      "bytes": 444871,
+      "sha256": "64ff690a13ebfdc0918572a8a9ab51f50f12e8bb519cda3573f8f6774243f9a7",
+      "role": "1,260 user stories with source QUS, NFR, ethics, and relationship annotations"
+    }
+  ],
+  "source_data_character": "LLM-generated user stories from scholarly abstracts, not authentic client conversations.",
+  "annotation_process": "Paper reports annotation by first author and a software-engineering graduate student; 100 records were re-evaluated by three experienced software engineers.",
+  "reported_validation": {
+    "sample_size": 100,
+    "quality_attributes_kappa": 0.93,
+    "ethics_kappa": 0.88,
+    "nfr_kappa": 0.76,
+    "subset_ids_available_in_csv": false
+  },
+  "attribution": "Yamani, A., Baslyman, M., and Ahmed, M. (2025). Leveraging LLMs for User Stories in AI Systems: UStAI Dataset. PROMISE '25. https://doi.org/10.1145/3727582.3728689"
+}

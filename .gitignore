@@ -31,3 +31,16 @@ __pycache__/
 *.sqlite3-shm
 *.sqlite3-wal
 .DS_Store
+
+# Generated benchmark outputs and internal evaluation artifacts
+benchmark/results/
+benchmark/reports/
+benchmark/data/promise_plus/classification.jsonl
+benchmark/data/ustai/ustai_development.jsonl
+benchmark/data/ustai/ustai_validation.jsonl
+benchmark/data/ustai/ustai_held_out.jsonl
+benchmark/scripts/build_final_submission_report.py
+benchmark/scripts/generate_phase2_report.py
+benchmark/scripts/generate_evaluation_artifacts.py
+PREMIUM_UI_UX_AUDIT.md
+ROUND3_FINAL_EVALUATION.md

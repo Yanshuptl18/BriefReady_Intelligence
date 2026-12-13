@@ -1,0 +1,91 @@
+{
+  "included_sources": [
+    {
+      "source_name": "PROMISE+: A dataset of labeled software requirements",
+      "doi": "10.5281/zenodo.12805484",
+      "url": "https://zenodo.org/records/12805484",
+      "published": "2024-07-24",
+      "version": "v1",
+      "resource_type": "dataset",
+      "authors": [
+        "Bruno Carvalho da Silva",
+        "Rodrigo Nascimento",
+        "Geraldo Braz Junior",
+        "Luis Rivero",
+        "Luiz Eduardo Galvão Martins",
+        "Rodrigo Pereira dos Santos",
+        "Davi Viana"
+      ],
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "file_manifest": [
+        {
+          "filename": "Promise+.arff",
+          "format": "Weka ARFF",
+          "bytes": 559419,
+          "md5": "f9227908ff871ccf9a30f53aa61c921a",
+          "role": "requirement text and source category labels"
+        },
+        {
+          "filename": "Lista_dos_tipos_de_software.xlsx",
+          "format": "Excel workbook",
+          "bytes": 5704,
+          "md5": "6d5b2062b3b33f150d6e1bf2d7383a76",
+          "role": "supplemental software-type lookup"
+        }
+      ],
+      "evaluation_scope": "Expert-classified software requirement type/category only; not a client-brief or full workflow benchmark.",
+      "attribution_required": true
+    },
+    {
+      "source_name": "BriefReady-authored synthetic examples",
+      "license": "Unassigned; do not redistribute under an open license without owner decision.",
+      "evaluation_scope": "Full BriefReady workflow drafts.",
+      "attribution_required": false
+    }
+  ],
+  "not_included": [
+    {
+      "source_name": "PURE",
+      "decision": "Not downloaded or included; source-text rights are unresolved."
+    },
+    {
+      "source_name": "Requirements data sets (user stories)",
+      "decision": "Not downloaded or included; curator notes source-text rights are unresolved."
+    },
+    {
+      "source_name": "The Public Jira Dataset",
+      "decision": "Not downloaded; single listed archive is 5.8 GB and exceeds approved limits."
+    },
+    {
+      "source_name": "GitReq",
+      "decision": "Not downloaded or included; dataset-file license and file manifest have not been independently confirmed."
+    },
+    {
+      "source_name": "ARISE World of Logs simple Apache Jira subset",
+      "url": "https://zenodo.org/records/21096887",
+      "decision": "Metadata-only license check; not downloaded.",
+      "record_license": "CC BY 4.0",
+      "archive": "world-of-logs-simple.zip",
+      "archive_bytes": 41900000,
+      "records": 9341,
+      "description": "Text-only Apache Jira subset derived from the Public Jira Dataset; potentially useful as a future alternative after a separate rights and suitability review."
+    }
+  ],
+  "promise_plus_class_glossary": {
+    "A": "Availability",
+    "F": "Functional",
+    "FT": "Fault tolerance",
+    "L": "Legal and compliance",
+    "LF": "Look and feel",
+    "MN": "Maintainability",
+    "O": "Operability",
+    "PE": "Performance",
+    "PO": "Portability",
+    "SC": "Scalability",
+    "SE": "Security",
+    "US": "Usability"
+  },
+  "class_mapping_reference_url": "https://www.researchgate.net/publication/399469104_Benchmarking_BERT_for_Software_Requirements_Classification_Across_Diverse_Datasets",
+  "attribution_note": "PROMISE+ source rows retain the original class code. The BriefReady project has not independently verified the source labels."
+}
