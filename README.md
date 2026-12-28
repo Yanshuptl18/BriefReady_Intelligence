@@ -149,6 +149,27 @@ npm run test:e2e
 Pop-Location
 ```
 
+## Model Evaluation & Comparison
+
+We evaluated the deterministic rule-based baseline and four working free-tier Gemini models on the **exact same 30-case held-out `test` subset** (seed `20261228`, zero data leakage: 4 cases each across 6 software categories + 6 balanced NLI proxy pairs). All Gemini runs used strict AI mode (`LLM_FALLBACK_TO_MOCK=false`, `temperature=0`, `30/30` completed with `0` errors).
+
+| Model | Extraction F1 (P / R) | Status Acc (Macro F1) | F/NFR Acc | SW Verif Acc | NLI Proxy Acc | Conflict F1 (FPR) | Quote Grounding | Clarif Cov (Blocking) | Mean / P95 Latency |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Rule-Based Fallback** *(local)* | **75.95%** (65.93% / 89.55%) | 83.33% (0.7870) | 84.00% | 83.33% | 33.33% | 88.89% (**0.00%**) | **100.00%** | 58.82% (85.71%) | **25.7 ms / 55.8 ms** |
+| **gemini-3.5-flash-lite** *(default)* | 60.83% (44.00% / **98.51%**) | 87.88% (0.8275) | **96.77%** | 87.88% | **83.33%** | 88.89% (**0.00%**) | **100.00%** | 76.47% (85.71%) | **13.6 s** / 25.2 s |
+| **gemini-flash-lite-latest** | 62.26% (45.52% / **98.51%**) | 92.42% (0.8836) | 90.32% | **92.42%** | **83.33%** | 88.89% (**0.00%**) | **100.00%** | 73.53% (85.71%) | 17.9 s / **24.3 s** |
+| **gemini-3.1-flash-lite** | 55.46% (38.60% / **98.51%**) | **93.94% (0.9138)** | 90.32% | **92.42%** | **83.33%** | **90.91%** (6.25%) | 99.41% | **79.41% (100.00%)** | 18.7 s / 54.4 s |
+| **gemini-3.1-flash-lite-preview** | 55.46% (38.60% / **98.51%**) | **93.94% (0.9138)** | 90.32% | **92.42%** | **83.33%** | **90.91%** (6.25%) | 99.41% | **79.41% (100.00%)** | 38.1 s / 103.3 s |
+
+### Key Takeaways
+
+- **Recommended production default (`gemini-3.5-flash-lite`):** Best balance of speed (13.6 s mean / 25.2 s P95), F/NFR accuracy (**96.77%**), NLI verification (**83.33%** vs. 33.33% rule-based), zero conflict false positives, **100.00%** exact quote grounding, and **0** hallucinated currencies/dates.
+- **Highest status & conflict reasoning (`gemini-3.1-flash-lite`):** Leads on status accuracy (**93.94%**), conflict F1 (**90.91%**), and blocking clarification coverage (**100.00%**), with slower tail latency (54.4 s P95) and 1 extra conflict false positive (`6.25%` FPR). `gemini-3.1-flash-lite-preview` produced identical accuracy metrics at roughly 2× slower latency.
+- **Why Gemini extraction F1 appears lower than rule-based:** All four Gemini models found **98.51%** of reference requirements (66/67 vs. 89.55% rule-based) and split multi-clause sentences into finer atomic requirements, which lowers strict 1-to-1 precision against coarser reference annotations.
+- **Full 1,000-case rule-based baseline:** Across all 1,000 cases (`599` dev / `200` val / `201` test; 325 public-source, 65 transformed, 610 constructed; 0 duplicates, zero cross-split leakage), the deterministic fallback scored **78.00%** extraction F1, **85.39%** status accuracy (**0.8092** macro F1), **78.57%** strict conflict F1 (**0.00%** FPR), **87.82%** missing-info coverage, **100.00%** exact quote grounding (2,908/2,908), and **66.26 ms** P95 local latency.
+- **Other free-tier models tested and excluded:** `gemini-4-hydrogen` timed out on full 3-stage pipeline calls (`http_503_analysis_unavailable`, 187–245 s); `gemini-3.5-flash`, `gemini-3.6-flash`, `gemini-3.7-flash`, `gemini-3.8-flash`, `gemini-3-flash-preview`, and `gemini-flash-latest` hit timeouts or errors; `gemini-4-neon` and `gemini-4-carbon` returned HTTP `429` quota errors; `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`, and `gemini-4-argon` returned HTTP `404` (unavailable to new users).
+- **Evaluation caveats:** Live Gemini runs used a 30-case held-out subset rather than all 1,000 cases to stay within free-tier quotas, and benchmark labels currently include 0 locally signed-off human reviews.
+
 ## Deployment Links
 
 - **Live application:** https://brief-ready-intelligence.vercel.app
